@@ -45,17 +45,33 @@ async function enviarListaPrecos(req, res, produtos, negociado) {
 // memoria passa a ser ~1 arquivo por vez, evitando OOM com muitos PDFs grandes.
 const TMP_UP = pathmod.join(os.tmpdir(), 'a4-uploads');
 try { fs.mkdirSync(TMP_UP, { recursive: true }); } catch (e) { /* ja existe */ }
+const MAX_ARQUIVOS = 100;          // PDFs por upload (antes 30 — cliente reclamou de "falha" ao subir mais)
+const MAX_TAMANHO_MB = 25;
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, TMP_UP),
     filename: (req, file, cb) => cb(null, Date.now() + '-' + crypto.randomBytes(6).toString('hex') + '.pdf'),
   }),
-  limits: { fileSize: 25 * 1024 * 1024, files: 30 },
+  limits: { fileSize: MAX_TAMANHO_MB * 1024 * 1024, files: MAX_ARQUIVOS },
   fileFilter: (req, file, cb) => {
     if (file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname)) return cb(null, true);
     cb(null, false);
   },
 });
+// Roda o multer e, se der erro (muitos arquivos / arquivo grande demais), responde JSON claro
+// em vez de deixar cair no handler global (que devolve HTML e o front mostra "Falha de conexao").
+function receberArquivos(req, res, next) {
+  upload.array('arquivos', MAX_ARQUIVOS)(req, res, (err) => {
+    if (!err) return next();
+    let msg = 'Não consegui receber os arquivos. Tente novamente.';
+    if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' || /too many files/i.test(err.message || '')) {
+      msg = 'Você enviou mais de ' + MAX_ARQUIVOS + ' PDFs de uma vez. Envie em lotes de até ' + MAX_ARQUIVOS + ' arquivos.';
+    } else if (err.code === 'LIMIT_FILE_SIZE') {
+      msg = 'Um dos PDFs passou de ' + MAX_TAMANHO_MB + ' MB. Reduza o arquivo e tente de novo.';
+    }
+    res.status(400).json({ erro: msg });
+  });
+}
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 function enviarPdf(res, filename, buffer) {
@@ -102,7 +118,7 @@ router.get('/novo', exigeCliente, async (req, res, next) => {
 });
 
 // ---------- Upload + deteccao de paginas ----------
-router.post('/api/upload', exigeCliente, upload.array('arquivos', 30), async (req, res) => {
+router.post('/api/upload', exigeCliente, receberArquivos, async (req, res) => {
   const arquivos = req.files || [];
   try {
     if (arquivos.length === 0) return res.status(400).json({ erro: 'Envie ao menos um PDF.' });
