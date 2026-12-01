@@ -66,6 +66,7 @@ function datasRepasse(p, pago_em) {
   return {
     aceite_br: p.aceite_em ? formatDateTime(p.aceite_em).slice(0, 10) : '',
     aceite_ym: ymSP(p.aceite_em),
+    aceite_iso: p.aceite_em ? (function (s) { return s.slice(6, 10) + '-' + s.slice(3, 5) + '-' + s.slice(0, 2); })(formatDateTime(p.aceite_em)) : '',
     pago_br: pago_em ? formatDateTime(pago_em).slice(0, 10) : '',
     pago_ym: ymSP(pago_em),
   };
@@ -74,7 +75,7 @@ function datasRepasse(p, pago_em) {
 async function listarFunc(usuarioId) {
   const r = await db.query(
     `SELECT p.id, p.numero, p.status, p.total_centavos, p.total_etiquetas, p.aceite_em, p.encerrado_em,
-            p.taxa_func_centavos,
+            p.taxa_func_centavos, p.cliente_id,
             p.func_pago_em AS pago_em, p.func_pago_forma AS pago_forma, p.func_pago_centavos AS pago_centavos,
             c.nome AS cliente_nome,
             f.status AS fin_status, f.valor_original_centavos, f.credito_gerado_centavos, f.venc_iso,
@@ -114,7 +115,7 @@ async function listarRep(usuarioId) {
   const r = await db.query(
     `SELECT p.id, p.numero, p.status, p.tipo, p.total_centavos, p.total_etiquetas, p.aceite_em, p.encerrado_em,
             p.representante_id, p.responsavel_id, p.comissao_bps, p.comissao_resp_bps,
-            p.comissao_centavos, p.comissao_resp_centavos,
+            p.comissao_centavos, p.comissao_resp_centavos, p.cliente_id,
             p.rep_pago_em, p.rep_pago_forma, p.rep_pago_centavos,
             p.resp_pago_em, p.resp_pago_forma, p.resp_pago_centavos,
             c.nome AS cliente_nome,

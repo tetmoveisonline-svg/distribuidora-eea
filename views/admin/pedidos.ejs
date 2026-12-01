@@ -9,8 +9,33 @@
 <% if (ok) { %><div class="alert ok"><%= ok %></div><% } %>
 
 <div class="card pad">
+  <form method="get" action="/admin/pedidos" class="fltbar">
+    <div class="fg">
+      <label>Período (data do aceite)</label>
+      <div class="per"><input type="date" name="de" value="<%= filtro.de %>"><span>até</span><input type="date" name="ate" value="<%= filtro.ate %>"></div>
+    </div>
+    <div class="fg">
+      <label>Cliente</label>
+      <select name="cliente"><option value="">Todos os clientes</option>
+        <% clientes.forEach(function (c) { %><option value="<%= c.id %>" <%= String(filtro.cliente) === String(c.id) ? 'selected' : '' %>><%= c.nome %></option><% }); %>
+      </select>
+    </div>
+    <button class="btn sm" type="submit">Filtrar</button>
+    <% if (temFiltro) { %><a class="btn ghost sm" href="/admin/pedidos">Limpar</a><% } %>
+    <%- include('../partials/filtro-chips') %>
+  </form>
+
+  <div class="flt-resumo">
+    <div class="r"><span class="rl"><%= temFiltro ? 'Pedidos no período' : 'Total de pedidos' %></span><span class="rv"><%= resumo.qtd %></span></div>
+    <div class="r"><span class="rl">Valor total</span><span class="rv"><%= formatBRL(resumo.valor) %></span></div>
+    <% if (isFull) { %>
+      <div class="r"><span class="rl">Comissões</span><span class="rv gold"><%= formatBRL(resumo.comissao) %></span></div>
+      <div class="r"><span class="rl">Seu lucro</span><span class="rv ok"><%= formatBRL(resumo.lucro) %></span></div>
+    <% } %>
+  </div>
+
   <% if (pedidos.length === 0) { %>
-    <div class="empty">Nenhum pedido recebido ainda.</div>
+    <div class="empty"><%= temFiltro ? 'Nenhum pedido nesse filtro.' : 'Nenhum pedido recebido ainda.' %></div>
   <% } else { %>
     <table>
       <thead>
@@ -39,7 +64,7 @@
                 <% if (p.status === 'retirado') { %><span class="badge ok" style="margin-left:4px">Retirado</span>
                 <% } else { %><span class="badge warn" style="margin-left:4px">Aguardando retirada</span><% } %>
               <% } else if (p.status === 'despachado') { %><span class="badge ok">Despachado</span>
-              <% } else if (p.status === 'preparando') { %><span class="badge info">Em preparação</span>
+              <% } else if (p.status === 'separacao' || p.status === 'preparando') { %><span class="badge info">Em andamento</span><span class="dim" style="font-size:11px;margin-left:5px"><%= p.despachadas %> de <%= p.total_etiquetas %></span>
               <% } else { %><span class="badge warn">Aguardando</span><% } %>
               <% if (p.com_nf) { %>
                 <% if (p.tem_nf) { %><a href="/admin/pedido/<%= p.id %>" class="badge ok" style="margin-left:4px;text-decoration:none">🧾 NF ✓</a>

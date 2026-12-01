@@ -37,21 +37,29 @@
 <% } %>
 
 <div class="card pad">
-  <form method="get" action="/admin/financeiro" class="fin-filters">
-    <select name="cliente" onchange="this.form.submit()">
-      <option value="">Todos os clientes</option>
-      <% clientes.forEach(function (c) { %><option value="<%= c.id %>" <%= filtro.cliente === c.id ? 'selected' : '' %>><%= c.nome %></option><% }); %>
-    </select>
-    <select name="situacao" onchange="this.form.submit()">
-      <option value="aberto" <%= filtro.situacao === 'aberto' ? 'selected' : '' %>>Em aberto (inclui vencidos)</option>
-      <option value="vencido" <%= filtro.situacao === 'vencido' ? 'selected' : '' %>>Só vencidos</option>
-      <option value="pago" <%= filtro.situacao === 'pago' ? 'selected' : '' %>>Pagos</option>
-      <option value="todos" <%= filtro.situacao === 'todos' ? 'selected' : '' %>>Todos</option>
-    </select>
-    <select name="mes" onchange="this.form.submit()">
-      <option value="">Todos os meses</option>
-      <% meses.forEach(function (m) { %><option value="<%= m.ym %>" <%= filtro.mes === m.ym ? 'selected' : '' %>><%= m.rotulo %></option><% }); %>
-    </select>
+  <form method="get" action="/admin/financeiro" class="fltbar">
+    <div class="fg">
+      <label>Período (vencimento)</label>
+      <div class="per"><input type="date" name="de" value="<%= filtro.de %>"><span>até</span><input type="date" name="ate" value="<%= filtro.ate %>"></div>
+    </div>
+    <div class="fg">
+      <label>Cliente</label>
+      <select name="cliente"><option value="">Todos os clientes</option>
+        <% clientes.forEach(function (c) { %><option value="<%= c.id %>" <%= filtro.cliente === c.id ? 'selected' : '' %>><%= c.nome %></option><% }); %>
+      </select>
+    </div>
+    <div class="fg">
+      <label>Situação</label>
+      <select name="situacao">
+        <option value="aberto" <%= filtro.situacao === 'aberto' ? 'selected' : '' %>>Em aberto (inclui vencidos)</option>
+        <option value="vencido" <%= filtro.situacao === 'vencido' ? 'selected' : '' %>>Só vencidos</option>
+        <option value="pago" <%= filtro.situacao === 'pago' ? 'selected' : '' %>>Pagos</option>
+        <option value="todos" <%= filtro.situacao === 'todos' ? 'selected' : '' %>>Todos</option>
+      </select>
+    </div>
+    <button class="btn sm" type="submit">Filtrar</button>
+    <% if (temFiltro) { %><a class="btn ghost sm" href="/admin/financeiro">Limpar</a><% } %>
+    <%- include('../partials/filtro-chips') %>
   </form>
 
   <%- include('../partials/financeiro-lista', { lancamentos: lancamentos, admin: true, formatBRL: formatBRL, formas: formas, hoje: hoje, filtro: filtro }) %>

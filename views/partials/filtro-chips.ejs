@@ -1,0 +1,27 @@
+<div class="flt-chips" data-filtro-chips>
+  <button type="button" class="flt-chip" data-range="mes">Este mês</button>
+  <button type="button" class="flt-chip" data-range="mespassado">Mês passado</button>
+  <button type="button" class="flt-chip" data-range="7d">Últimos 7 dias</button>
+  <button type="button" class="flt-chip" data-range="ano">Este ano</button>
+</div>
+<script>
+(function () {
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  document.querySelectorAll('[data-filtro-chips] .flt-chip').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var form = btn.closest('form'); if (!form) return;
+      var de = form.querySelector('input[name="de"]'), ate = form.querySelector('input[name="ate"]');
+      if (!de || !ate) return;
+      var now = new Date(), d1, d2 = new Date(now);
+      switch (btn.getAttribute('data-range')) {
+        case 'mes': d1 = new Date(now.getFullYear(), now.getMonth(), 1); break;
+        case 'mespassado': d1 = new Date(now.getFullYear(), now.getMonth() - 1, 1); d2 = new Date(now.getFullYear(), now.getMonth(), 0); break;
+        case '7d': d1 = new Date(now); d1.setDate(d1.getDate() - 6); break;
+        case 'ano': d1 = new Date(now.getFullYear(), 0, 1); break;
+        default: return;
+      }
+      de.value = iso(d1); ate.value = iso(d2); form.submit();
+    });
+  });
+})();
+</script>

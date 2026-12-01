@@ -27,17 +27,24 @@ async function telaRepasses(tipo, req, res, next) {
     if (!usuarioId && lista.length) usuarioId = (lista.find((x) => x.ativo) || lista[0]).id;
     const pessoa = lista.find((x) => x.id === usuarioId) || null;
     const sit = ['todos', 'pendente', 'liberado', 'pago'].includes(req.query.sit) ? req.query.sit : 'todos';
-    const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : '';
+    const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : '';
+    const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : '';
+    const clienteId = pInt(req.query.cliente);
     const todos = pessoa ? await repasses.listar(tipo, pessoa.id) : [];
-    const doMes = mes ? todos.filter((r) => r.aceite_ym === mes) : todos;
+    // Filtra por periodo (data do aceite) e cliente, em memoria.
+    let doPeriodo = todos;
+    if (de) doPeriodo = doPeriodo.filter((r) => r.aceite_iso && r.aceite_iso >= de);
+    if (ate) doPeriodo = doPeriodo.filter((r) => r.aceite_iso && r.aceite_iso <= ate);
+    if (clienteId) doPeriodo = doPeriodo.filter((r) => Number(r.cliente_id) === clienteId);
     const contagem = { pendente: 0, liberado: 0, pago: 0 };
-    doMes.forEach((r) => { contagem[r.situacao]++; });
+    doPeriodo.forEach((r) => { contagem[r.situacao]++; });
+    const clientes = await db.query('SELECT id, nome FROM clientes ORDER BY nome');
     res.render('admin/repasses', {
       tipo, param, ativo: tipo === 'funcionario' ? 'funcs' : 'reps',
       titulo: tipo === 'funcionario' ? 'Funcionários' : 'Representantes',
-      pessoas: lista, pessoa, linhas: repasses.filtrar(doMes, sit), resumo: repasses.resumo(todos), contagem,
-      meses: repasses.mesesDe(todos),
-      filtro: { usuarioId, sit, mes }, formas: repasses.FORMAS, hoje: hojeISO(),
+      pessoas: lista, pessoa, linhas: repasses.filtrar(doPeriodo, sit), resumo: repasses.resumo(todos), contagem,
+      clientes: clientes.rows,
+      filtro: { usuarioId, sit, de, ate, cliente: clienteId }, formas: repasses.FORMAS, hoje: hojeISO(),
       abrirCadastro: req.query.cadastro === '1',
       ok: req.query.ok || null, erro: req.query.erro || null, formatBRL, formatPercent, formatDateTime,
     });
@@ -49,7 +56,9 @@ function voltarRepasses(tipo, req, extra) {
   const param = tipo === 'funcionario' ? 'func' : 'rep';
   if (b.ret_usuario) q.set(param, b.ret_usuario);
   if (b.ret_sit) q.set('sit', b.ret_sit);
-  if (b.ret_mes) q.set('mes', b.ret_mes);
+  if (b.ret_de) q.set('de', b.ret_de);
+  if (b.ret_ate) q.set('ate', b.ret_ate);
+  if (b.ret_cliente) q.set('cliente', b.ret_cliente);
   Object.keys(extra || {}).forEach((k) => q.set(k, extra[k]));
   const s = q.toString();
   return '/admin/' + (tipo === 'funcionario' ? 'funcionarios' : 'representantes') + (s ? '?' + s : '');
@@ -165,6 +174,14 @@ async function funcRef() {
 // ===================== PEDIDOS =====================
 router.get('/pedidos', async (req, res, next) => {
   try {
+    // Filtros: periodo (data do aceite, fuso Sao Paulo) e cliente.
+    const clienteId = pInt(req.query.cliente);
+    const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : '';
+    const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : '';
+    const where = [], params = [];
+    if (clienteId) { params.push(clienteId); where.push('p.cliente_id = $' + params.length); }
+    if (de) { params.push(de); where.push("(p.aceite_em AT TIME ZONE 'America/Sao_Paulo')::date >= $" + params.length); }
+    if (ate) { params.push(ate); where.push("(p.aceite_em AT TIME ZONE 'America/Sao_Paulo')::date <= $" + params.length); }
     const r = await db.query(
       `SELECT p.id, p.numero, p.status, p.total_centavos, p.total_etiquetas, p.tipo,
               p.aceite_em, p.etiquetas_expira_em, p.despachado_em,
@@ -173,10 +190,13 @@ router.get('/pedidos', async (req, res, next) => {
               EXISTS (SELECT 1 FROM notas_fiscais nf WHERE nf.pedido_id = p.id) AS tem_nf,
               (SELECT COALESCE(SUM(custo_centavos * quantidade), 0) FROM linhas WHERE pedido_id = p.id) AS custo_total,
               (SELECT COALESCE(SUM((preco_centavos - COALESCE(preco_base_centavos, preco_centavos)) * quantidade), 0) FROM linhas WHERE pedido_id = p.id) AS adicional_total,
+              (SELECT count(*) FROM etiquetas e WHERE e.pedido_id = p.id AND e.status = 'despachado')::int AS despachadas,
               c.nome AS cliente_nome, u.nome AS rep_nome, ur.nome AS resp_nome
        FROM pedidos p JOIN clientes c ON c.id = p.cliente_id
        LEFT JOIN usuarios u ON u.id = p.representante_id
-       LEFT JOIN usuarios ur ON ur.id = p.responsavel_id ORDER BY p.id DESC`
+       LEFT JOIN usuarios ur ON ur.id = p.responsavel_id
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+       ORDER BY p.id DESC`, params
     );
     const fr = await funcRef();
     const pedidos = r.rows.map((p) => {
@@ -197,7 +217,19 @@ router.get('/pedidos', async (req, res, next) => {
         lucro_centavos: lucro, margem_pct: margem,
       };
     });
-    res.render('admin/pedidos', { pedidos, funcRef: fr, ok: req.query.ok || null, formatBRL, formatDateTime });
+    const clientes = await db.query('SELECT id, nome FROM clientes ORDER BY nome');
+    // Resumo do que esta filtrado (so faz diferenca quando ha filtro, mas sempre e calculado).
+    const resumo = pedidos.reduce((a, p) => {
+      a.qtd++; a.valor += Number(p.total_centavos) || 0;
+      a.comissao += (Number(p.comissao_centavos) || 0) + (Number(p.comissao_resp_centavos) || 0);
+      a.lucro += Number(p.lucro_centavos) || 0;
+      return a;
+    }, { qtd: 0, valor: 0, comissao: 0, lucro: 0 });
+    res.render('admin/pedidos', {
+      pedidos, funcRef: fr, clientes: clientes.rows, resumo,
+      filtro: { cliente: clienteId, de, ate }, temFiltro: !!(clienteId || de || ate),
+      ok: req.query.ok || null, formatBRL, formatDateTime,
+    });
   } catch (e) { next(e); }
 });
 
@@ -774,9 +806,10 @@ router.get('/financeiro', async (req, res, next) => {
   try {
     const clienteId = pInt(req.query.cliente);
     const sit = ['todos', 'aberto', 'vencido', 'pago', 'cancelado'].includes(req.query.situacao) ? req.query.situacao : 'aberto';
-    const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : '';
+    const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : '';
+    const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : '';
     const todos = await financeiro.listar({ clienteId });
-    const lista = financeiro.filtrarSituacao(mes ? await financeiro.listar({ clienteId, mes }) : todos, sit);
+    const lista = financeiro.filtrarSituacao((de || ate) ? await financeiro.listar({ clienteId, de, ate }) : todos, sit);
     const clientes = await db.query('SELECT id, nome FROM clientes ORDER BY nome');
     // Total em aberto por cliente (visao rapida de quem deve).
     const porCliente = new Map();
@@ -799,9 +832,9 @@ router.get('/financeiro', async (req, res, next) => {
     }));
     res.render('admin/financeiro', {
       ativo: 'adm-financeiro', lancamentos, resumo: financeiro.resumo(todos),
-      clientes: clientes.rows, meses: await financeiro.mesesDisponiveis(clienteId),
+      clientes: clientes.rows,
       porCliente: porClienteArr,
-      filtro: { cliente: clienteId, situacao: sit, mes },
+      filtro: { cliente: clienteId, situacao: sit, de, ate }, temFiltro: !!(clienteId || de || ate || sit !== 'aberto'),
       formas: financeiro.FORMAS, hoje: financeiro.hojeISO(),
       ok: req.query.ok || null, erro: req.query.erro || null, formatBRL, formatDateTime,
     });
@@ -812,7 +845,8 @@ function voltarFin(req, extra) {
   const b = req.body || {};
   if (b.ret_cliente) q.set('cliente', b.ret_cliente);
   if (b.ret_situacao) q.set('situacao', b.ret_situacao);
-  if (b.ret_mes) q.set('mes', b.ret_mes);
+  if (b.ret_de) q.set('de', b.ret_de);
+  if (b.ret_ate) q.set('ate', b.ret_ate);
   Object.keys(extra || {}).forEach((k) => q.set(k, extra[k]));
   const s = q.toString();
   return '/admin/financeiro' + (s ? '?' + s : '');

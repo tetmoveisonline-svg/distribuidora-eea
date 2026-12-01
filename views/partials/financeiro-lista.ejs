@@ -98,12 +98,12 @@
             <% if (admin) { %>
               <% if (l.situacao === 'pago') { %>
                 <form method="post" action="/admin/financeiro/<%= l.id %>/reabrir" class="fin-form">
-                  <input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" /><input type="hidden" name="ret_situacao" value="<%= filtro.situacao %>" /><input type="hidden" name="ret_mes" value="<%= filtro.mes %>" />
+                  <input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" /><input type="hidden" name="ret_situacao" value="<%= filtro.situacao %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" />
                   <button class="btn ghost sm" type="submit">Desfazer pagamento</button>
                 </form>
               <% } else if (l.situacao !== 'cancelado') { %>
                 <form method="post" action="/admin/financeiro/<%= l.id %>/pagar" class="fin-form">
-                  <input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" /><input type="hidden" name="ret_situacao" value="<%= filtro.situacao %>" /><input type="hidden" name="ret_mes" value="<%= filtro.mes %>" />
+                  <input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" /><input type="hidden" name="ret_situacao" value="<%= filtro.situacao %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" />
                   <div class="field" style="margin:0"><label>Data do pagamento</label><input type="date" name="pago_em" value="<%= hoje %>" required /></div>
                   <div class="field" style="margin:0"><label>Forma</label>
                     <select name="forma"><% formas.forEach(function (f) { %><option><%= f %></option><% }); %></select></div>

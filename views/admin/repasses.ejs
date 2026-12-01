@@ -6,9 +6,10 @@
     var q = [];
     if (filtro.usuarioId) q.push(param + '=' + filtro.usuarioId);
     var sit = extra && extra.sit !== undefined ? extra.sit : filtro.sit;
-    var mes = extra && extra.mes !== undefined ? extra.mes : filtro.mes;
     if (sit && sit !== 'todos') q.push('sit=' + sit);
-    if (mes) q.push('mes=' + mes);
+    if (filtro.de) q.push('de=' + filtro.de);
+    if (filtro.ate) q.push('ate=' + filtro.ate);
+    if (filtro.cliente) q.push('cliente=' + filtro.cliente);
     return base + (q.length ? '?' + q.join('&') : '');
   }
   function badgeFin(l) {
@@ -116,22 +117,33 @@
 </div>
 
 <div class="card pad">
+  <form method="get" action="<%= base %>" class="fltbar">
+    <input type="hidden" name="<%= param %>" value="<%= filtro.usuarioId %>" />
+    <input type="hidden" name="sit" value="<%= filtro.sit %>" />
+    <div class="fg">
+      <label>Período (aceite)</label>
+      <div class="per"><input type="date" name="de" value="<%= filtro.de %>"><span>até</span><input type="date" name="ate" value="<%= filtro.ate %>"></div>
+    </div>
+    <div class="fg">
+      <label>Cliente</label>
+      <select name="cliente"><option value="">Todos os clientes</option>
+        <% clientes.forEach(function (c) { %><option value="<%= c.id %>" <%= String(filtro.cliente) === String(c.id) ? 'selected' : '' %>><%= c.nome %></option><% }); %>
+      </select>
+    </div>
+    <button class="btn sm" type="submit">Filtrar</button>
+    <% if (filtro.de || filtro.ate || filtro.cliente) { %><a class="btn ghost sm" href="<%= base %>?<%= param %>=<%= filtro.usuarioId %>">Limpar</a><% } %>
+    <%- include('../partials/filtro-chips') %>
+  </form>
+
   <div class="rep-tabs">
     <a class="tab <%= filtro.sit === 'todos' ? 'on' : '' %>" href="<%= qs({ sit: 'todos' }) %>">Todos</a>
     <a class="tab <%= filtro.sit === 'pendente' ? 'on' : '' %>" href="<%= qs({ sit: 'pendente' }) %>">Pendente <span class="dim"><%= contagem.pendente %></span></a>
     <a class="tab <%= filtro.sit === 'liberado' ? 'on' : '' %>" href="<%= qs({ sit: 'liberado' }) %>">Liberado <span class="dim"><%= contagem.liberado %></span></a>
     <a class="tab <%= filtro.sit === 'pago' ? 'on' : '' %>" href="<%= qs({ sit: 'pago' }) %>">Pago <span class="dim"><%= contagem.pago %></span></a>
     <span style="flex:1"></span>
-    <form method="get" action="<%= base %>" class="fin-filters" style="margin:0">
-      <input type="hidden" name="<%= param %>" value="<%= filtro.usuarioId %>" /><input type="hidden" name="sit" value="<%= filtro.sit %>" />
-      <select name="mes" onchange="this.form.submit()">
-        <option value="">Todos os meses (aceite)</option>
-        <% meses.forEach(function (m) { %><option value="<%= m.ym %>" <%= filtro.mes === m.ym ? 'selected' : '' %>><%= m.rotulo %></option><% }); %>
-      </select>
-    </form>
     <% if (resumo.liberado_qtd > 0) { %>
       <form method="post" action="/admin/repasses/<%= tipo %>/pagar-liberados" class="fin-filters" style="margin:0" onsubmit="return confirm('Marcar como pagos os <%= resumo.liberado_qtd %> repasse(s) liberados, no total de <%= formatBRL(resumo.liberado) %>?')">
-        <input type="hidden" name="usuario_id" value="<%= pessoa.id %>" /><input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_mes" value="<%= filtro.mes %>" />
+        <input type="hidden" name="usuario_id" value="<%= pessoa.id %>" /><input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" /><input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" />
         <input type="date" name="pago_em" value="<%= hoje %>" class="date-sm" title="data do pagamento" />
         <select name="forma"><% formas.forEach(function (f) { %><option><%= f %></option><% }); %></select>
         <button class="btn sm" type="submit">Pagar todos liberados (<%= formatBRL(resumo.liberado) %>)</button>
@@ -166,12 +178,12 @@
             <% if (l.situacao === 'pago') { %>
               <span class="badge ok">Pago <%= l.pago_br %><%= l.pago_forma ? ' · ' + l.pago_forma : '' %></span>
               <form method="post" action="/admin/repasses/<%= tipo %>/<%= l.id %>/reabrir" style="display:inline;margin:0 0 0 6px">
-                <input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_mes" value="<%= filtro.mes %>" />
+                <input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" /><input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" />
                 <button class="btn ghost sm" type="submit" title="desfazer">desfazer</button>
               </form>
             <% } else if (l.situacao === 'liberado') { %>
               <form method="post" action="/admin/repasses/<%= tipo %>/<%= l.id %>/pagar" class="fin-filters" style="margin:0;flex-wrap:nowrap">
-                <input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_mes" value="<%= filtro.mes %>" />
+                <input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" /><input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" />
                 <input type="date" name="pago_em" value="<%= hoje %>" class="date-sm" />
                 <select name="forma"><% formas.forEach(function (f) { %><option><%= f %></option><% }); %></select>
                 <button class="btn sm" type="submit">Marcar pago</button>
