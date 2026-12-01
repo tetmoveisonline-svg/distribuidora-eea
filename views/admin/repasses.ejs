@@ -141,12 +141,12 @@
     <a class="tab <%= filtro.sit === 'liberado' ? 'on' : '' %>" href="<%= qs({ sit: 'liberado' }) %>">Liberado <span class="dim"><%= contagem.liberado %></span></a>
     <a class="tab <%= filtro.sit === 'pago' ? 'on' : '' %>" href="<%= qs({ sit: 'pago' }) %>">Pago <span class="dim"><%= contagem.pago %></span></a>
     <span style="flex:1"></span>
-    <% if (resumo.liberado_qtd > 0) { %>
-      <form method="post" action="/admin/repasses/<%= tipo %>/pagar-liberados" class="fin-filters" style="margin:0" onsubmit="return confirm('Marcar como pagos os <%= resumo.liberado_qtd %> repasse(s) liberados, no total de <%= formatBRL(resumo.liberado) %>?')">
+    <% if (resumoTotal.liberado_qtd > 0) { %>
+      <form method="post" action="/admin/repasses/<%= tipo %>/pagar-liberados" class="fin-filters" style="margin:0" onsubmit="return confirm('Marcar como pagos TODOS os <%= resumoTotal.liberado_qtd %> repasse(s) liberados (de qualquer período), no total de <%= formatBRL(resumoTotal.liberado) %>?')">
         <input type="hidden" name="usuario_id" value="<%= pessoa.id %>" /><input type="hidden" name="ret_usuario" value="<%= pessoa.id %>" /><input type="hidden" name="ret_sit" value="<%= filtro.sit %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" /><input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" />
         <input type="date" name="pago_em" value="<%= hoje %>" class="date-sm" title="data do pagamento" />
         <select name="forma"><% formas.forEach(function (f) { %><option><%= f %></option><% }); %></select>
-        <button class="btn sm" type="submit">Pagar todos liberados (<%= formatBRL(resumo.liberado) %>)</button>
+        <button class="btn sm" type="submit">Pagar todos liberados (<%= formatBRL(resumoTotal.liberado) %>)</button>
       </form>
     <% } %>
   </div>

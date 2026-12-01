@@ -42,7 +42,8 @@ async function telaRepasses(tipo, req, res, next) {
     res.render('admin/repasses', {
       tipo, param, ativo: tipo === 'funcionario' ? 'funcs' : 'reps',
       titulo: tipo === 'funcionario' ? 'Funcionários' : 'Representantes',
-      pessoas: lista, pessoa, linhas: repasses.filtrar(doPeriodo, sit), resumo: repasses.resumo(todos), contagem,
+      pessoas: lista, pessoa, linhas: repasses.filtrar(doPeriodo, sit),
+      resumo: repasses.resumo(doPeriodo), resumoTotal: repasses.resumo(todos), contagem,
       clientes: clientes.rows,
       filtro: { usuarioId, sit, de, ate, cliente: clienteId }, formas: repasses.FORMAS, hoje: hojeISO(),
       abrirCadastro: req.query.cadastro === '1',
@@ -809,11 +810,14 @@ router.get('/financeiro', async (req, res, next) => {
     const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : '';
     const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : '';
     const todos = await financeiro.listar({ clienteId });
-    const lista = financeiro.filtrarSituacao((de || ate) ? await financeiro.listar({ clienteId, de, ate }) : todos, sit);
+    // doPeriodo: mesma base, ja recortada pelo periodo (vencimento). Os KPIs e o "por cliente"
+    // somam esse recorte; a lista aplica tambem a situacao por cima.
+    const doPeriodo = (de || ate) ? await financeiro.listar({ clienteId, de, ate }) : todos;
+    const lista = financeiro.filtrarSituacao(doPeriodo, sit);
     const clientes = await db.query('SELECT id, nome FROM clientes ORDER BY nome');
     // Total em aberto por cliente (visao rapida de quem deve).
     const porCliente = new Map();
-    for (const l of todos) {
+    for (const l of doPeriodo) {
       if (l.situacao !== 'aberto' && l.situacao !== 'vencido') continue;
       const c = porCliente.get(l.cliente_id) || { id: l.cliente_id, nome: l.cliente_nome, telefone: l.cliente_telefone, aberto: 0, vencido: 0, qtd: 0, vencidoQtd: 0 };
       c.aberto += l.valor_centavos; c.qtd++;
@@ -831,7 +835,7 @@ router.get('/financeiro', async (req, res, next) => {
       waCobranca: l.situacao === 'vencido' ? waLink(l.cliente_telefone, msgCobrancaPedido(l.cliente_nome, l.numero, l.valor_centavos, l.vencimento_br)) : null,
     }));
     res.render('admin/financeiro', {
-      ativo: 'adm-financeiro', lancamentos, resumo: financeiro.resumo(todos),
+      ativo: 'adm-financeiro', lancamentos, resumo: financeiro.resumo(doPeriodo),
       clientes: clientes.rows,
       porCliente: porClienteArr,
       filtro: { cliente: clienteId, situacao: sit, de, ate }, temFiltro: !!(clienteId || de || ate || sit !== 'aberto'),
