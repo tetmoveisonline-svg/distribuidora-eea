@@ -136,8 +136,8 @@ async function listar(f) {
   const where = [], params = [];
   if (f.clienteId) { params.push(f.clienteId); where.push('f.cliente_id = $' + params.length); }
   if (f.mes) { params.push(f.mes); where.push("to_char(f.vencimento, 'YYYY-MM') = $" + params.length); }
-  if (f.de) { params.push(f.de); where.push('f.vencimento >= $' + params.length + '::date'); }
-  if (f.ate) { params.push(f.ate); where.push('f.vencimento <= $' + params.length + '::date'); }
+  if (f.de) { params.push(f.de); where.push("(p.aceite_em AT TIME ZONE 'America/Sao_Paulo')::date >= $" + params.length); }
+  if (f.ate) { params.push(f.ate); where.push("(p.aceite_em AT TIME ZONE 'America/Sao_Paulo')::date <= $" + params.length); }
   const r = await db.query(
     `SELECT f.id, f.pedido_id, f.cliente_id, f.valor_centavos, f.status, f.pago_em, f.forma_pagamento, f.observacao,
             f.valor_original_centavos, f.etiquetas_total, f.etiquetas_cobradas, f.credito_gerado_centavos, f.credito_usado_centavos,
