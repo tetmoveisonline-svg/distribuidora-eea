@@ -9,7 +9,7 @@
 <div class="kpis four">
   <div class="kpi"><div class="kl">A receber<%= filtro.cliente ? ' (cliente)' : '' %></div><div class="kv"><%= formatBRL(resumo.aberto_centavos) %></div><div class="ks"><%= resumo.aberto_qtd %> pedido(s)</div></div>
   <div class="kpi <%= resumo.vencido_qtd ? 'danger' : '' %>"><div class="kl">Vencido</div><div class="kv"><%= formatBRL(resumo.vencido_centavos) %></div><div class="ks"><%= resumo.vencido_qtd ? resumo.vencido_qtd + ' pedido(s) · até ' + resumo.vencido_dias + ' dias' : 'nada vencido' %></div></div>
-  <div class="kpi ok"><div class="kl">Recebido no mês</div><div class="kv"><%= formatBRL(resumo.pago_mes_centavos) %></div><div class="ks"><%= resumo.pago_mes_qtd %> pedido(s)</div></div>
+  <div class="kpi ok"><div class="kl"><%= temFiltro ? 'Recebido no período' : 'Recebido' %></div><div class="kv"><%= formatBRL(resumo.pago_mes_centavos) %></div><div class="ks"><%= resumo.pago_mes_qtd %> pedido(s)</div></div>
   <div class="kpi"><div class="kl">Próximo vencimento</div><div class="kv"><%= resumo.proximo ? resumo.proximo.vencimento_br.slice(0, 5) : '—' %></div><div class="ks"><%= resumo.proximo ? resumo.proximo.numero + ' · ' + resumo.proximo.cliente_nome : 'nenhum em aberto' %></div></div>
 </div>
 

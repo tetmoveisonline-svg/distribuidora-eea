@@ -834,8 +834,13 @@ router.get('/financeiro', async (req, res, next) => {
       ...l,
       waCobranca: l.situacao === 'vencido' ? waLink(l.cliente_telefone, msgCobrancaPedido(l.cliente_nome, l.numero, l.valor_centavos, l.vencimento_br)) : null,
     }));
+    const resumo = financeiro.resumo(doPeriodo);
+    // "Recebido" segue o recorte: soma TODOS os pagos do periodo filtrado (nao so o mes atual).
+    const pagosPeriodo = doPeriodo.filter((l) => l.situacao === 'pago');
+    resumo.pago_mes_centavos = pagosPeriodo.reduce((s, l) => s + Number(l.valor_centavos), 0);
+    resumo.pago_mes_qtd = pagosPeriodo.length;
     res.render('admin/financeiro', {
-      ativo: 'adm-financeiro', lancamentos, resumo: financeiro.resumo(doPeriodo),
+      ativo: 'adm-financeiro', lancamentos, resumo,
       clientes: clientes.rows,
       porCliente: porClienteArr,
       filtro: { cliente: clienteId, situacao: sit, de, ate }, temFiltro: !!(clienteId || de || ate || sit !== 'aberto'),
