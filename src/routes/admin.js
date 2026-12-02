@@ -86,9 +86,9 @@ router.post(['/produtos/:id/custos', '/pedido/:id/comissao', '/pedido/:id/funcio
 // ===================== ONLINE AGORA =====================
 // Online = visto nos ultimos 5 minutos. "Hoje" = visto hoje (Sao Paulo).
 const ROTULO_PAGINA = [
-  [/^\/novo/, 'Novo envio'], [/^\/meus-envios/, 'Meus envios'], [/^\/financeiro/, 'Financeiro'], [/^\/estoque/, 'Estoque'],
+  [/^\/novo/, 'Novo envio'], [/^\/meus-envios/, 'Meus envios'], [/^\/financeiro/, 'Financeiro'], [/^\/estoque/, 'Estoque'], [/^\/media-vendas/, 'Média de vendas'],
   [/^\/admin\/pedidos/, 'Pedidos recebidos'], [/^\/admin\/pedido\//, 'Pedido'], [/^\/admin\/bipagem/, 'Bipagem'], [/^\/admin\/financeiro/, 'Financeiro'],
-  [/^\/admin\/clientes/, 'Clientes'], [/^\/admin\/produtos/, 'Produtos'], [/^\/admin\/estoque/, 'Estoque'], [/^\/admin\/precos/, 'Preços por cliente'],
+  [/^\/admin\/clientes/, 'Clientes'], [/^\/admin\/produtos/, 'Produtos'], [/^\/admin\/estoque/, 'Estoque'], [/^\/admin\/media-vendas/, 'Média de vendas'], [/^\/admin\/precos/, 'Preços por cliente'],
   [/^\/admin\/representantes/, 'Representantes'], [/^\/admin\/funcionarios/, 'Funcionários'], [/^\/admin\/administradores/, 'Administradores'],
   [/^\/rep\//, 'Meus pedidos'], [/^\/func\//, 'Pedidos e taxas'], [/^\/pedido\//, 'Documentos do pedido'],
 ];
@@ -803,6 +803,30 @@ function msgCobrancaPedido(nome, numero, valorCentavos, vencimentoBr) {
     + 'Aqui é da ' + empresa + '. Passando só pra lembrar, com todo carinho, que consta o pedido ' + numero + ' (' + formatBRL(valorCentavos) + '), vencido em ' + vencimentoBr + '. Deve ter passado despercebido! 🙂\n\n'
     + 'Quando puder acertar, agradeço demais. Qualquer dúvida ou pra combinar o pagamento, é só me chamar por aqui. Obrigado! 🙏';
 }
+// ===================== MEDIA DE VENDAS (todos os clientes) =====================
+// Mesmo calculo da aba do cliente (src/media-vendas.js), entao os numeros batem dos dois lados.
+router.get('/media-vendas', async (req, res, next) => {
+  try {
+    const mv = require('../media-vendas');
+    const j = mv.janela(req.query.j);
+    const clienteSel = pInt(req.query.cliente);
+    const peds = await mv.pedidos(null, 180);
+    const porCli = new Map();
+    peds.forEach((x) => { if (!porCli.has(x.clienteId)) porCli.set(x.clienteId, []); porCli.get(x.clienteId).push(x); });
+    const clientes = await db.query('SELECT id, nome, ativo FROM clientes ORDER BY nome');
+    const ultimos = await mv.ultimosPorCliente();
+    const linhas = clientes.rows
+      .map((c) => ({ id: c.id, nome: c.nome, ativo: c.ativo, r: mv.resumo(porCli.get(c.id) || [], j), ultimo: ultimos.get(c.id) || null }))
+      .sort((a, b) => (b.r.total - a.r.total) || a.nome.localeCompare(b.nome, 'pt-BR'));
+    const geral = mv.resumo(peds, j);
+    geral.clientes = linhas.filter((l) => l.r.pedidos > 0).length;
+    let det = null, detNome = null;
+    const sel = clienteSel ? clientes.rows.find((c) => c.id === clienteSel) : null;
+    if (sel) { det = await mv.detalheCliente(sel.id, j); detNome = sel.nome; }
+    res.render('admin/media-vendas', { j, linhas, geral, totalClientes: clientes.rowCount, det, detNome, clienteSel: sel ? sel.id : null, mv, formatBRL });
+  } catch (e) { next(e); }
+});
+
 router.get('/financeiro', async (req, res, next) => {
   try {
     const clienteId = pInt(req.query.cliente);

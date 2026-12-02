@@ -1,0 +1,44 @@
+<%# Grafico de compras por semana. Locais: semanas, escala, formatBRL, titulo %>
+<div class="mv-cw" data-mv-chart>
+  <div class="mv-sec"><%= titulo %></div>
+  <div class="mv-chart">
+    <% escala.linhas.forEach(function (g) { %><div class="mv-gl" style="bottom:<%= (g.v / escala.max * 100).toFixed(2) %>%"><span><%= g.rot %></span></div><% }); %>
+    <% semanas.forEach(function (s) { %>
+      <div class="mv-bw <%= s.naJanela ? 'in' : '' %>" tabindex="0" data-v="<%= formatBRL(s.valor) %>" data-l="<%= s.inicio %> a <%= s.fim %> · <%= s.pedidos %> pedido(s)" data-h="<%= (s.valor / escala.max).toFixed(4) %>" aria-label="Semana de <%= s.inicio %> a <%= s.fim %>: <%= formatBRL(s.valor) %>">
+        <div class="mv-b" style="height:<%= (s.valor / escala.max * 100).toFixed(2) %>%"></div>
+      </div>
+    <% }); %>
+  </div>
+  <div class="mv-xl"><% semanas.forEach(function (s, i) { %><span><%= (i % 2 === 0) ? s.inicio : '' %></span><% }); %></div>
+  <div class="mv-tip"></div>
+  <details class="mv-tab">
+    <summary>Ver semanas em tabela</summary>
+    <table>
+      <thead><tr><th>Semana</th><th class="num">Pedidos</th><th class="num">Valor</th></tr></thead>
+      <tbody><% semanas.slice().reverse().forEach(function (s) { %><tr><td><%= s.inicio %> a <%= s.fim %></td><td class="num"><%= s.pedidos %></td><td class="num"><%= formatBRL(s.valor) %></td></tr><% }); %></tbody>
+    </table>
+  </details>
+</div>
+<script>
+(function () {
+  document.querySelectorAll('[data-mv-chart]').forEach(function (cw) {
+    if (cw.getAttribute('data-ok')) return; cw.setAttribute('data-ok', '1');
+    var tip = cw.querySelector('.mv-tip');
+    cw.querySelectorAll('.mv-bw').forEach(function (w) {
+      function show() {
+        tip.textContent = '';
+        var b = document.createElement('b'); b.textContent = w.getAttribute('data-v');
+        var s = document.createElement('span'); s.textContent = w.getAttribute('data-l');
+        tip.appendChild(b); tip.appendChild(s); tip.style.display = 'block';
+        var wr = w.getBoundingClientRect(), pr = cw.getBoundingClientRect(), h = parseFloat(w.getAttribute('data-h')) || 0;
+        var left = wr.left - pr.left + wr.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(0, Math.min(left, pr.width - tip.offsetWidth)) + 'px';
+        tip.style.top = Math.max(0, wr.top - pr.top + (1 - h) * wr.height - tip.offsetHeight - 6) + 'px';
+      }
+      function hide() { tip.style.display = 'none'; }
+      w.addEventListener('mousemove', show); w.addEventListener('focus', show);
+      w.addEventListener('mouseleave', hide); w.addEventListener('blur', hide);
+    });
+  });
+})();
+</script>

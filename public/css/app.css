@@ -549,3 +549,59 @@ tr.on-row td { color:var(--text); }
   .fltbar .per input { flex:1; }
   .fltbar input[type=date], .fltbar select { font-size:16px; }
 }
+
+/* ===== Media de vendas (aba do cliente e aba do admin) ===== */
+.mv-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.mv-head .t { font-size:15px; font-weight:650; }
+.mv-chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.mv-chip { font-size:12.5px; color:var(--text-muted); background:var(--field-bg); border:1px solid var(--field-border); border-radius:999px; padding:6px 13px; text-decoration:none; }
+.mv-chip:hover { color:var(--text); border-color:var(--border-strong); }
+.mv-chip.on { background:var(--accent-soft); border-color:var(--accent); color:var(--text); font-weight:600; }
+.mv-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+.mv-st { background:var(--panel); border:1px solid var(--border); border-radius:11px; padding:12px 14px; }
+.mv-st .l { font-size:11.5px; color:var(--text-muted); }
+.mv-st .v { font-size:20px; font-weight:700; margin-top:3px; font-variant-numeric:tabular-nums; }
+.mv-st .s { font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+.mv-up { color:var(--ok); font-weight:600; } .mv-dn { color:var(--danger); font-weight:600; }
+.mv-grid { display:grid; grid-template-columns:1.7fr 1fr; gap:18px; margin-top:18px; }
+.mv-sec { font-size:12px; color:var(--text-muted); font-weight:600; margin-bottom:10px; }
+.mv-cw { position:relative; }
+.mv-chart { position:relative; height:150px; display:flex; align-items:flex-end; gap:2px; padding:0 2px; border-bottom:1px solid var(--border-strong); margin-left:44px; }
+.mv-gl { position:absolute; left:0; right:0; border-top:1px dashed var(--border); z-index:0; }
+.mv-gl span { position:absolute; left:-44px; width:38px; text-align:right; top:-7px; font-size:10px; color:var(--text-dim); }
+.mv-bw { flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; cursor:pointer; position:relative; z-index:1; outline:none; }
+.mv-b { width:68%; background:var(--border-strong); border-radius:4px 4px 0 0; }
+.mv-bw.in .mv-b { background:var(--accent); }
+.mv-bw:hover .mv-b, .mv-bw:focus .mv-b { filter:brightness(1.25); }
+.mv-xl { display:flex; gap:2px; padding:6px 2px 0; margin-left:44px; }
+.mv-xl span { flex:1; text-align:center; font-size:10px; color:var(--text-dim); }
+.mv-tip { position:absolute; pointer-events:none; background:var(--bg); border:1px solid var(--border-strong); border-radius:8px; padding:7px 10px; font-size:12px; white-space:nowrap; display:none; z-index:5; }
+.mv-tip b { display:block; font-size:13px; } .mv-tip span { color:var(--text-muted); font-size:11px; }
+.mv-row { display:flex; justify-content:space-between; gap:10px; font-size:12.5px; border-bottom:1px dashed var(--border); padding:0 0 7px; margin-bottom:8px; }
+.mv-row span { color:var(--text-muted); }
+.mv-top { list-style:none; margin:0; padding:0; }
+.mv-top li { display:flex; justify-content:space-between; gap:10px; font-size:12.5px; padding:4px 0; }
+.mv-top li span { color:var(--text-muted); white-space:nowrap; }
+.mv-tab { margin-top:12px; font-size:12px; color:var(--text-muted); }
+.mv-tab summary { cursor:pointer; }
+.mv-tab table { margin-top:8px; font-size:12px; }
+/* admin: cards das 5 janelas e tabela de clientes */
+.mv-janelas { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+.mv-jc { display:block; border:1px solid var(--border); border-radius:10px; padding:11px 12px; background:var(--panel); color:var(--text); text-decoration:none; }
+.mv-jc:hover { border-color:var(--border-strong); }
+.mv-jc.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+.mv-jc .jt { font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+.mv-jc .jv { font-size:18px; font-weight:700; margin:3px 0 6px; font-variant-numeric:tabular-nums; }
+.mv-jc .jl { display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); padding:2px 0; }
+.mv-jc .jl b { color:var(--text); font-weight:600; }
+.mv-busca { flex:1; min-width:200px; background:var(--field-bg); border:1px solid var(--field-border); border-radius:9px; padding:9px 12px; color:var(--text); font-size:13px; font-family:inherit; outline:none; }
+.mv-busca:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--focus); }
+tr.mv-sel td { background:var(--accent-soft); }
+tr.mv-zero td { color:var(--text-dim); }
+.mv-det { border:1px solid var(--accent); border-radius:14px; }
+@media (max-width:820px) {
+  .mv-stats { grid-template-columns:1fr 1fr; }
+  .mv-grid { grid-template-columns:1fr; }
+  .mv-janelas { grid-template-columns:1fr 1fr; }
+  .mv-st .v { font-size:18px; }
+}

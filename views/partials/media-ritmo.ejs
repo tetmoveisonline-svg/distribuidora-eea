@@ -1,0 +1,12 @@
+<%# Ritmo + mais comprados. Locais: ultimo, intervalo, top, j, mv, doCliente (true = texto em 2a pessoa) %>
+<div>
+  <div class="mv-sec"><%= doCliente ? 'Seu ritmo' : 'Ritmo do cliente' %></div>
+  <div class="mv-row"><span>Último pedido</span><b><%= ultimo ? mv.quando(ultimo.idade) + ' · ' + ultimo.numero : '—' %></b></div>
+  <div class="mv-row"><span><%= doCliente ? 'Você compra em média a cada' : 'Compra em média a cada' %></span><b><%= mv.intervaloTxt(intervalo) %></b></div>
+  <div class="mv-sec" style="margin-top:14px"><%= doCliente ? 'Seus mais comprados' : 'Mais comprados' %> · <%= j %> dias</div>
+  <% if (top.length === 0) { %>
+    <div class="dim" style="font-size:12.5px">Nenhuma compra nesse período.</div>
+  <% } else { %>
+    <ul class="mv-top"><% top.forEach(function (t) { %><li><%= t.produto %> <span><%= t.pecas %> pç</span></li><% }); %></ul>
+  <% } %>
+</div>

@@ -1,0 +1,37 @@
+<%- include('../partials/app-open', { titulo: 'Média de vendas', ativo: 'media' }) %>
+
+<h2 class="title">Média de vendas</h2>
+<p class="sub">Suas compras nos últimos dias, pelo valor que você pagou. Só você vê esses números.</p>
+
+<div class="card pad">
+  <div class="mv-head">
+    <div class="t">Suas compras · últimos <%= j %> dias</div>
+    <div class="mv-chips">
+      <% mv.JANELAS.forEach(function (d) { %><a class="mv-chip <%= d === j ? 'on' : '' %>" href="/media-vendas?j=<%= d %>"><%= d %> dias</a><% }); %>
+    </div>
+  </div>
+
+  <div class="mv-stats">
+    <div class="mv-st">
+      <div class="l">Total comprado</div>
+      <div class="v"><%= formatBRL(atual.total) %></div>
+      <div class="s">
+        <% if (atual.tendencia === null) { %><%= atual.total === 0 ? 'nos últimos ' + j + ' dias' : 'sem compras nos ' + j + ' dias anteriores' %>
+        <% } else if (atual.tendencia >= 0) { %><span class="mv-up">▲ <%= atual.tendencia %>%</span> vs. os <%= j %> dias anteriores
+        <% } else { %><span class="mv-dn">▼ <%= Math.abs(atual.tendencia) %>%</span> vs. os <%= j %> dias anteriores<% } %>
+      </div>
+    </div>
+    <div class="mv-st"><div class="l">Pedidos</div><div class="v"><%= atual.pedidos %></div><div class="s"><%= atual.pedidos ? 'ticket médio ' + formatBRL(atual.ticket) : 'nenhum pedido no período' %></div></div>
+    <div class="mv-st"><div class="l">Peças</div><div class="v"><%= atual.pecas %></div><div class="s">itens comprados</div></div>
+    <div class="mv-st"><div class="l">Média por semana</div><div class="v"><%= formatBRL(atual.mediaSemana) %></div><div class="s">no período escolhido</div></div>
+  </div>
+
+  <div class="mv-grid">
+    <%- include('../partials/media-grafico', { semanas: semanas, escala: escala, formatBRL: formatBRL, titulo: 'Suas compras por semana · últimas 13 semanas' }) %>
+    <%- include('../partials/media-ritmo', { ultimo: ultimo, intervalo: intervalo, top: top, j: j, mv: mv, doCliente: true }) %>
+  </div>
+</div>
+
+<div class="hint-box">A média por semana é o total do período dividido pelo número de semanas, para dar para comparar períodos de tamanhos diferentes. A seta compara com o mesmo número de dias logo antes (ex.: últimos 30 dias × os 30 dias anteriores).</div>
+
+<%- include('../partials/app-close') %>
