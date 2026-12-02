@@ -435,3 +435,19 @@ CREATE TABLE IF NOT EXISTS produto_imagens (
   criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_produto_imagens_produto ON produto_imagens(produto_id);
+
+-- Backfill UNICO: atribui o funcionario ativo (quando ha exatamente um) aos pedidos que ainda nao
+-- tem funcionario. Roda so uma vez (marcado em config); nao repete nos boots seguintes, para nao
+-- desfazer remocoes manuais. Os pedidos novos ja recebem o funcionario automaticamente (aceite/retirada).
+DO $$
+DECLARE fcount int; fid int; ftaxa int;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM config WHERE chave = 'func_backfill_v1') THEN
+    SELECT count(*) INTO fcount FROM usuarios WHERE papel = 'funcionario' AND ativo = TRUE AND taxa_etiqueta_centavos IS NOT NULL;
+    IF fcount = 1 THEN
+      SELECT id, taxa_etiqueta_centavos INTO fid, ftaxa FROM usuarios WHERE papel = 'funcionario' AND ativo = TRUE AND taxa_etiqueta_centavos IS NOT NULL;
+      UPDATE pedidos SET funcionario_id = fid, taxa_func_centavos = ftaxa WHERE funcionario_id IS NULL;
+      INSERT INTO config (chave, valor) VALUES ('func_backfill_v1', 'done') ON CONFLICT (chave) DO NOTHING;
+    END IF;
+  END IF;
+END $$;
