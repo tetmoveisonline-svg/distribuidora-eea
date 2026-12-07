@@ -451,3 +451,8 @@ BEGIN
     END IF;
   END IF;
 END $$;
+
+-- Descricao completa do produto (texto livre, varias linhas). Aparece para o cliente no Estoque
+-- (com botao de copiar) e na lista de precos em PDF. A "descricao" curta continua sendo a linha
+-- que aparece embaixo do nome.
+ALTER TABLE produtos ADD COLUMN IF NOT EXISTS descricao_completa TEXT;

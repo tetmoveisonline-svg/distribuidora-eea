@@ -58,7 +58,7 @@ function cabecalhoTabela(doc, y) {
   return y + 18;
 }
 
-// produtos: [{ nome, peso_gramas, medidas, preco_centavos, preco_original, promo, promo_rotulo, cores:[{nome, sku}] }]
+// produtos: [{ nome, peso_gramas, medidas, preco_centavos, preco_original, promo, promo_rotulo, descricao_completa, cores:[{nome, sku}] }]
 // opts: { para (nome de quem baixou), empresa, contato, site, negociado (true = cliente) }
 function gerarListaPrecos(produtos, opts) {
   opts = opts || {};
@@ -109,7 +109,12 @@ function gerarListaPrecos(produtos, opts) {
         const hNome = doc.heightOfString(String(p.nome || ''), { width: COL.prod - 10 });
         const hChips = chips(doc, p.cores, M + 4, 0, COL.prod - 10, false);
         const hPreco = p.promo ? 30 : 12;
-        const h = Math.max(hNome + (hChips ? hChips + 5 : 0), hPreco) + 12;
+        const hLinha = Math.max(hNome + (hChips ? hChips + 5 : 0), hPreco) + 12;
+        // Descricao completa (quando preenchida no cadastro): texto livre embaixo da linha do produto.
+        const desc = String(p.descricao_completa || '').trim();
+        doc.font('Helvetica').fontSize(7.5);
+        const hDesc = desc ? doc.heightOfString(desc, { width: W - 8, lineGap: 1 }) + 6 : 0;
+        const h = hLinha + hDesc;
         if (y + h > BOT) { doc.addPage(); y = cabecalhoTabela(doc, M); }
         const y0 = y + 6;
         doc.fillColor(C.texto).font('Helvetica-Bold').fontSize(9).text(String(p.nome || ''), M + 4, y0, { width: COL.prod - 10 });
@@ -124,6 +129,7 @@ function gerarListaPrecos(produtos, opts) {
             .text('de ' + formatBRL(p.preco_original), xPreco - 60, y0 + 13, { width: wPreco + 60, align: 'right', lineBreak: false });
           if (p.promo_rotulo) doc.fillColor(C.ok).text(p.promo_rotulo, xPreco - 100, y0 + 21.5, { width: wPreco + 100, align: 'right', lineBreak: false });
         }
+        if (desc) doc.fillColor(C.suave).font('Helvetica').fontSize(7.5).text(desc, M + 4, y + hLinha - 4, { width: W - 8, lineGap: 1 });
         y += h;
         doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.6).strokeColor(C.linha).stroke();
       }

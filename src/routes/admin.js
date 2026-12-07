@@ -1233,7 +1233,7 @@ router.post('/funcionarios/:id/toggle', async (req, res, next) => {
 router.get('/produtos', async (req, res, next) => {
   try {
     const r = await db.query(
-      `SELECT p.id, p.nome, p.sku, p.descricao, p.peso_gramas, p.medidas, p.ativo, p.saldo, p.reservado, p.custo_centavos, p.lucro_centavos, p.lucro_tipo, p.lucro_bps, p.rep_usuario_id, p.func_usuario_id,
+      `SELECT p.id, p.nome, p.sku, p.descricao, p.descricao_completa, p.peso_gramas, p.medidas, p.ativo, p.saldo, p.reservado, p.custo_centavos, p.lucro_centavos, p.lucro_tipo, p.lucro_bps, p.rep_usuario_id, p.func_usuario_id,
               to_char(p.criado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS criado_iso, to_char(p.criado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS criado_br,
               (SELECT count(*) FROM itens i WHERE i.produto_id = p.id AND i.ativo)::int AS precos
        FROM produtos p ORDER BY p.nome`
@@ -1265,7 +1265,7 @@ router.post('/produtos', async (req, res, next) => {
     const nome = (req.body.nome || '').trim();
     if (!nome) throw new Error('Informe o nome do produto.');
     const pm = parsePesoMedidas(req.body);
-    const ins = await db.query('INSERT INTO produtos (nome, descricao, peso_gramas, medidas) VALUES ($1,$2,$3,$4) RETURNING id', [nome, (req.body.descricao || '').trim() || null, pm.peso, pm.medidas]);
+    const ins = await db.query('INSERT INTO produtos (nome, descricao, descricao_completa, peso_gramas, medidas) VALUES ($1,$2,$3,$4,$5) RETURNING id', [nome, (req.body.descricao || '').trim() || null, textoDescricao(req.body.descricao_completa), pm.peso, pm.medidas]);
     // Cores iniciais: "Branco (SKU123), Preto (SKU124)" -> SKU da cor entre parenteses
     const cores = parseCores(req.body.cores);
     for (let i = 0; i < cores.length; i++) {
@@ -1291,6 +1291,19 @@ router.post('/produtos/:id/imagens/:img/excluir', async (req, res) => {
   try { responder(req, res, { imagens: await imagens.remover(pInt(req.params.id), pInt(req.params.img)) }, '/admin/produtos'); } catch (e) { responderErro(req, res, e, '/admin/produtos'); }
 });
 // Peso e medidas (edicao inline)
+// Descricao completa: texto livre com quebras de linha, ate 2000 caracteres (vazio = sem descricao).
+function textoDescricao(v) {
+  const t = String(v || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim().slice(0, 2000);
+  return t || null;
+}
+router.post('/produtos/:id/descricao', async (req, res, next) => {
+  try {
+    const texto = textoDescricao(req.body.descricao_completa);
+    const r = await db.query('UPDATE produtos SET descricao_completa = $2 WHERE id = $1 RETURNING id', [pInt(req.params.id), texto]);
+    if (r.rowCount === 0) throw new Error('Produto não encontrado.');
+    responder(req, res, { descricao: texto || '' }, '/admin/produtos');
+  } catch (e) { responderErro(req, res, e, '/admin/produtos'); }
+});
 router.post('/produtos/:id/dados', async (req, res, next) => {
   try {
     const pm = parsePesoMedidas(req.body);

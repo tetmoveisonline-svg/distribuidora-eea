@@ -96,6 +96,19 @@
   document.querySelectorAll('[data-filtro]').forEach(function (b) {
     b.addEventListener('click', function () { filtro = b.getAttribute('data-filtro'); try { localStorage.setItem('estoqueFiltro', filtro); } catch (e) {} renderTudo(); });
   });
+  // Descricao do produto: lembra quais estao abertas (a tela se atualiza sozinha) e copia o texto.
+  var descAbertas = {};
+  box.addEventListener('toggle', function (e) {
+    var d = e.target; if (!d.classList || !d.classList.contains('ec-desc')) return;
+    descAbertas[d.getAttribute('data-pid')] = d.open;
+  }, true);
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.ec-copiar'); if (!b) return;
+    var txt = b.parentNode.querySelector('.ec-desc-txt').textContent, rot = '📋 Copiar descrição';
+    function ok() { b.textContent = 'Copiado ✓'; setTimeout(function () { b.textContent = rot; }, 1600); }
+    function reserva() { var t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (x) {} t.remove(); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(ok, reserva); else reserva();
+  });
   function render(produtos) {
     if (!produtos.length) { box.innerHTML = '<div class="empty">' + (filtro === 'com' ? 'Nenhuma cor com estoque disponível agora.' : (filtro === 'sem' ? 'Nenhuma cor sem estoque.' : 'Nenhum produto disponível no momento.')) + '</div>'; return; }
     // Cartoes por produto com as cores como chips (mesmo desenho do partial renderizado no servidor)
@@ -121,7 +134,12 @@
       h += '<div class="ec-chips">';
       if (!p.cores.length) h += chip('cor única', '', p.disponivel, p.meu_reservado, p.meus_pedidos);
       else p.cores.forEach(function (c) { h += chip(c.nome, c.sku || '', c.disponivel, c.meu_reservado, c.meus_pedidos); });
-      h += '</div></div>';
+      h += '</div>';
+      if (p.descricao_completa) {
+        h += '<details class="ec-desc" data-pid="' + p.id + '"' + (descAbertas[p.id] ? ' open' : '') + '><summary><span class="s">▾</span> Ver descrição</summary>' +
+          '<div class="ec-desc-txt">' + esc(p.descricao_completa) + '</div><button type="button" class="btn ghost sm ec-copiar">📋 Copiar descrição</button></details>';
+      }
+      h += '</div>';
     });
     box.innerHTML = h + '</div>';
   }

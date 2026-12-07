@@ -45,6 +45,13 @@
           <%- chip(c.nome, c.sku || '', c.disponivel, c.meu_reservado, c.meus_pedidos) %>
         <% }); } %>
       </div>
+      <% if (p.descricao_completa) { %>
+      <details class="ec-desc" data-pid="<%= p.id %>">
+        <summary><span class="s">▾</span> Ver descrição</summary>
+        <div class="ec-desc-txt"><%= p.descricao_completa %></div>
+        <button type="button" class="btn ghost sm ec-copiar">📋 Copiar descrição</button>
+      </details>
+      <% } %>
     </div>
   <% }); %>
 </div>

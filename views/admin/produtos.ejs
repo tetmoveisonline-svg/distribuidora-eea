@@ -23,7 +23,11 @@
     <div class="section-title">Novo produto</div>
     <form method="post" action="/admin/produtos">
       <div class="field"><label>Nome do produto</label><input name="nome" placeholder="Sap. Agatha 3P" /></div>
-      <div class="field"><label>Descrição (opcional)</label><input name="descricao" placeholder="Sapateira Agatha 3 portas" /></div>
+      <div class="field"><label>Descrição curta (opcional) · aparece embaixo do nome</label><input name="descricao" placeholder="Sapateira Agatha 3 portas" /></div>
+      <div class="field"><label>Descrição completa (opcional) · o cliente vê no Estoque e na lista de preços</label>
+        <textarea name="descricao_completa" class="desc-ta" rows="7" maxlength="2000" placeholder="Ex.: Sapateira com 3 portas e 1 gaveta.&#10;&#10;• Material: MDP 15 mm&#10;• Capacidade: até 18 pares&#10;• Acompanha: manual e ferragens&#10;• Montagem: simples"></textarea>
+        <div class="desc-cnt"><span>Pule linha à vontade; fica do jeito que você escrever.</span><span class="n">0 / 2000</span></div>
+      </div>
       <div class="row-2" style="grid-template-columns:110px 1fr">
         <div class="field"><label>Peso (kg)</label><input name="peso" placeholder="12,5" /></div>
         <div class="field"><label>Medidas</label><input name="medidas" placeholder="120 x 45 x 80 cm" /></div>
@@ -79,6 +83,16 @@
               <div class="pimg" data-pid="<%= p.id %>">
                 <div class="pimg-list"><% p.imagens.forEach(function (im) { %><span class="pimg-th"><img src="/produtos/<%= p.id %>/imagens/<%= im.id %>" alt="<%= im.nome %>" loading="lazy" /><button type="button" class="pimg-x" data-img="<%= im.id %>" title="remover imagem">×</button></span><% }); %></div>
                 <label class="btn ghost sm pimg-add"><input type="file" name="imagens" accept="image/*" multiple hidden /> + imagens <span class="dim pimg-n">(<%= p.imagens.length %>/8)</span></label>
+              </div>
+              <div class="desc-box">
+                <div class="desc-head"><span>Descrição completa</span><span class="desc-st <%= p.descricao_completa ? 'ok' : 'vz' %>"><%= p.descricao_completa ? '✓ preenchida' : 'vazia' %></span></div>
+                <div class="desc-prev"<%= p.descricao_completa ? '' : ' hidden' %>><%= p.descricao_completa || '' %></div>
+                <button type="button" class="btn ghost sm desc-edit"><%= p.descricao_completa ? '✎ Editar descrição' : '✎ Escrever descrição' %></button>
+                <form method="post" action="/admin/produtos/<%= p.id %>/descricao" class="desc-form" hidden>
+                  <textarea name="descricao_completa" class="desc-ta" rows="7" maxlength="2000" placeholder="Ex.: Sapateira com 3 portas e 1 gaveta.&#10;&#10;• Material: MDP 15 mm&#10;• Capacidade: até 18 pares&#10;• Acompanha: manual e ferragens&#10;• Montagem: simples"><%= p.descricao_completa || '' %></textarea>
+                  <div class="desc-cnt"><span>Pule linha à vontade.</span><span class="n"><%= (p.descricao_completa || '').length %> / 2000</span></div>
+                  <div class="desc-acts"><button type="button" class="btn ghost sm desc-cancel">Cancelar</button><button type="submit" class="btn sm">Salvar descrição</button></div>
+                </form>
               </div>
               <% if (isFull) { %>
               <div class="custo-box">
@@ -243,6 +257,14 @@
     el.parentNode.insertBefore(s, el.nextSibling); setTimeout(function () { s.remove(); }, 2500);
   }
   function tagClass(d) { return 'saldo-tag st ' + (d <= 0 ? 'zero' : (d <= 5 ? 'baixo' : '')); }
+  document.addEventListener('click', function (e) {
+    var ed = e.target.closest && e.target.closest('.desc-edit');
+    if (ed) { var bx = ed.closest('.desc-box'), f = bx.querySelector('.desc-form'); f.hidden = false; ed.hidden = true; var t = f.querySelector('textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return; }
+    var cc = e.target.closest && e.target.closest('.desc-cancel');
+    if (cc) { var fm = cc.closest('.desc-form'), ta = fm.querySelector('textarea'); ta.value = ta.defaultValue; contarDesc(ta); fm.hidden = true; fm.closest('.desc-box').querySelector('.desc-edit').hidden = false; }
+  });
+  function contarDesc(ta) { var n = ta.parentNode.querySelector('.desc-cnt .n'); if (n) n.textContent = ta.value.length + ' / 2000'; }
+  document.addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('desc-ta')) contarDesc(e.target); });
   document.querySelector('.card .prod-table').addEventListener('submit', function (e) {
     var form = e.target; if (e.defaultPrevented || form.getAttribute('data-noajax')) return;
     var sub = e.submitter;
@@ -269,6 +291,13 @@
           salvo(sub || form, '✓ salvo · ' + j.disponivel + ' disp.'); aplicar();
         } else if (/\/sku$/.test(action)) {
           salvo(sub || form);
+        } else if (/\/descricao$/.test(action)) {
+          var db = form.closest('.desc-box'), txt = j.descricao || '';
+          var pv = db.querySelector('.desc-prev'); pv.textContent = txt; pv.hidden = !txt;
+          var stt = db.querySelector('.desc-st'); stt.className = 'desc-st ' + (txt ? 'ok' : 'vz'); stt.textContent = txt ? '✓ preenchida' : 'vazia';
+          var eb = db.querySelector('.desc-edit'); eb.textContent = txt ? '✎ Editar descrição' : '✎ Escrever descrição'; eb.hidden = false;
+          form.querySelector('textarea').defaultValue = txt; form.hidden = true;
+          salvo(eb, '✓ descrição salva');
         } else if (/\/dados$/.test(action)) {
           var ob = form.closest('tr.prod').querySelector('.obs-pm'); if (ob) ob.textContent = j.obs || 'sem peso/medidas';
           salvo(sub || form);
