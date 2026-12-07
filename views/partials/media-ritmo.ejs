@@ -7,6 +7,21 @@
   <% if (top.length === 0) { %>
     <div class="dim" style="font-size:12.5px">Nenhuma compra nesse período.</div>
   <% } else { %>
-    <ul class="mv-top"><% top.forEach(function (t) { %><li><%= t.produto %> <span><%= t.pecas %> pç</span></li><% }); %></ul>
+    <ul class="mv-top">
+      <% top.forEach(function (t) { var temCores = t.cores.length > 1 || (t.cores.length === 1 && t.cores[0].cor !== 'Sem cor'); %>
+        <li>
+          <% if (temCores) { %>
+            <details class="mv-pd">
+              <summary><span class="mv-pn"><span class="mv-seta">▾</span><%= t.produto %></span><span class="mv-pq"><%= t.pecas %> pç</span></summary>
+              <ul class="mv-cores">
+                <% t.cores.forEach(function (c) { %><li><span><%= c.cor %></span><span><%= c.pecas %> pç</span></li><% }); %>
+              </ul>
+            </details>
+          <% } else { %>
+            <div class="mv-pl"><span class="mv-pn"><%= t.produto %></span><span class="mv-pq"><%= t.pecas %> pç</span></div>
+          <% } %>
+        </li>
+      <% }); %>
+    </ul>
   <% } %>
 </div>

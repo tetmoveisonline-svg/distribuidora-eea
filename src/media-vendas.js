@@ -114,16 +114,31 @@ async function ultimosPorCliente() {
   return m;
 }
 
-// Mais comprados de um cliente na janela (por pecas).
+// Mais comprados de um cliente na janela (por pecas), cada um com a quantidade por cor.
+// Retorna [{ produto, pecas, cores: [{ cor, pecas }] }], do mais comprado para o menos.
+// Sem produto vinculado, usa o nome da linha sem o " · cor" do final.
 async function maisComprados(clienteId, j, limite) {
   const r = await db.query(
-    `SELECT COALESCE(pr.nome, l.item_nome) AS produto, SUM(l.quantidade)::int AS pecas
+    `SELECT COALESCE(pr.nome, split_part(l.item_nome, ' · ', 1)) AS produto,
+            NULLIF(trim(COALESCE(l.cor_nome, '')), '') AS cor,
+            SUM(l.quantidade)::int AS pecas
      FROM linhas l JOIN pedidos p ON p.id = l.pedido_id
      LEFT JOIN itens it ON it.id = l.item_id LEFT JOIN produtos pr ON pr.id = it.produto_id
      WHERE p.cliente_id = $1 AND p.aceite_em IS NOT NULL AND ${ACEITE} > ${HOJE} - $2::int
-     GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $3::int`, [clienteId, j, limite || 3]
+     GROUP BY 1, 2`, [clienteId, j]
   );
-  return r.rows;
+  const porProduto = new Map();
+  for (const x of r.rows) {
+    if (!porProduto.has(x.produto)) porProduto.set(x.produto, { produto: x.produto, pecas: 0, cores: [] });
+    const p = porProduto.get(x.produto);
+    p.pecas += Number(x.pecas);
+    p.cores.push({ cor: x.cor || 'Sem cor', pecas: Number(x.pecas) });
+  }
+  const lista = Array.from(porProduto.values())
+    .sort((a, b) => (b.pecas - a.pecas) || a.produto.localeCompare(b.produto, 'pt-BR'))
+    .slice(0, limite || 5);
+  lista.forEach((p) => p.cores.sort((a, b) => (b.pecas - a.pecas) || a.cor.localeCompare(b.cor, 'pt-BR')));
+  return lista;
 }
 
 // Texto curto para "ha X dias".
@@ -145,7 +160,7 @@ async function detalheCliente(clienteId, j) {
   return {
     j, janelas, atual: janelas.find((x) => x.j === j), ...grafico(peds, j),
     ultimo: await ultimoPedido(clienteId), intervalo: intervaloMedio(peds),
-    top: await maisComprados(clienteId, j, 3),
+    top: await maisComprados(clienteId, j, 5),
   };
 }
 
