@@ -14,6 +14,7 @@
 <table class="fin-table">
   <thead>
     <tr>
+      <% if (admin) { %><th style="width:28px"><input type="checkbox" class="fin-ck" id="finSelTodos" title="Marcar todos em aberto desta lista" aria-label="Marcar todos em aberto" /></th><% } %>
       <th>Pedido</th>
       <% if (admin) { %><th>Cliente</th><% } %>
       <th>Itens</th>
@@ -26,6 +27,7 @@
   <tbody>
     <% lancamentos.forEach(function (l) { %>
       <tr class="fin-row" data-fin="<%= l.id %>">
+        <% if (admin) { %><td><% if (l.situacao === 'aberto' || l.situacao === 'vencido') { %><input type="checkbox" class="fin-ck fin-sel" value="<%= l.id %>" aria-label="Selecionar <%= l.numero %>" data-valor="<%= l.valor_centavos %>" data-numero="<%= l.numero %><%= l.parcela_total ? ' (' + l.parcela_num + '/' + l.parcela_total + ')' : '' %>" data-venc="<%= l.vencimento_br %>" data-cli="<%= l.cliente_id %>" data-clinome="<%= l.cliente_nome %>" data-tel="<%= l.cliente_telefone || '' %>" /><% } %></td><% } %>
         <td><b><%= l.numero %></b><% if (l.parcela_total) { %> <span class="badge neutral" style="padding:1px 7px;font-size:10.5px"><%= l.parcela_num %>/<%= l.parcela_total %></span><% } %></td>
         <% if (admin) { %><td><%= l.cliente_nome %></td><% } %>
         <td class="dim"><%= l.itens_resumo %> · <%= l.total_etiquetas %> etiq.</td>
@@ -61,7 +63,7 @@
       </tr>
       <% } %>
       <tr class="fin-detail" id="fin-detail-<%= l.id %>" style="display:none">
-        <td colspan="<%= admin ? 7 : 6 %>">
+        <td colspan="<%= admin ? 8 : 6 %>">
           <div class="fin-detail-box">
             <table class="fin-itens">
               <thead><tr><th>Item (preço negociado)</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead>

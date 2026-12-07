@@ -884,6 +884,90 @@ function voltarFin(req, extra) {
   const s = q.toString();
   return '/admin/financeiro' + (s ? '?' + s : '');
 }
+// ----- Baixa em massa -----
+// Lista de ids de lancamentos vinda da tela (query "1,2,3" ou campos repetidos do formulario).
+function idsLancamentos(v) {
+  const lista = Array.isArray(v) ? v : String(v || '').split(',');
+  return Array.from(new Set(lista.map((x) => parseInt(x, 10)).filter((n) => Number.isInteger(n) && n > 0))).slice(0, 300);
+}
+// Relatorio de conferencia (PDF) dos lancamentos em aberto selecionados, de UM cliente, com Pix do total.
+router.get('/financeiro/relatorio.pdf', async (req, res, next) => {
+  try {
+    const ids = idsLancamentos(req.query.ids);
+    const erro = (msg) => res.status(400).render('erro', { titulo: 'Relatório não gerado', mensagem: msg, user: req.session.user });
+    if (ids.length === 0) return erro('Selecione ao menos um pedido em aberto.');
+    const r = await db.query(
+      `SELECT f.id, f.valor_centavos, f.parcela_num, f.parcela_total, f.cliente_id, c.nome AS cliente_nome,
+              to_char(f.vencimento, 'DD/MM/YYYY') AS venc, p.id AS pedido_id, p.numero, p.total_etiquetas, p.tipo,
+              to_char(p.aceite_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS data_pedido
+       FROM financeiro f JOIN pedidos p ON p.id = f.pedido_id JOIN clientes c ON c.id = f.cliente_id
+       WHERE f.id = ANY($1::int[]) AND f.status = 'aberto'
+       ORDER BY f.vencimento, p.numero, f.parcela_num NULLS FIRST`, [ids]
+    );
+    if (r.rowCount === 0) return erro('Nenhum dos pedidos selecionados está em aberto.');
+    if (new Set(r.rows.map((x) => x.cliente_id)).size > 1) return erro('Selecione pedidos de um cliente só para gerar o relatório (use o filtro de cliente).');
+    // Resumo dos itens de cada pedido: total de pecas + os 3 itens com mais pecas.
+    const lr = await db.query('SELECT pedido_id, item_nome, quantidade FROM linhas WHERE pedido_id = ANY($1::int[]) ORDER BY quantidade DESC, id', [r.rows.map((x) => x.pedido_id)]);
+    const linhasPorPedido = new Map();
+    lr.rows.forEach((l) => { if (!linhasPorPedido.has(l.pedido_id)) linhasPorPedido.set(l.pedido_id, []); linhasPorPedido.get(l.pedido_id).push(l); });
+    const itens = r.rows.map((x) => {
+      const ls = linhasPorPedido.get(x.pedido_id) || [];
+      const pecas = ls.reduce((s, l) => s + Number(l.quantidade), 0);
+      const tops = ls.slice(0, 3).map((l) => String(l.item_nome).replace(' · ', ' ') + ' ' + l.quantidade);
+      const resto = ls.length > 3 ? ' e mais ' + (ls.length - 3) + ' item(ns)' : '';
+      return {
+        pedido: x.numero + (x.parcela_total ? ' (' + x.parcela_num + '/' + x.parcela_total + ')' : ''),
+        dataPedido: x.data_pedido, vencimento: x.venc, valorCentavos: Number(x.valor_centavos),
+        resumo: pecas + ' pç' + (tops.length ? ' · ' + tops.join(', ') + resto : ''),
+      };
+    });
+    const total = itens.reduce((s, x) => s + x.valorCentavos, 0);
+    const hoje = financeiro.hojeISO().replace(/-/g, '');
+    const pdf = await require('../relatorio-conferencia').gerarRelatorioConferencia({
+      empresa: { nome: process.env.EMPRESA_NOME || 'A4 Móveis Distribuidora', cnpj: process.env.EMPRESA_CNPJ || '', contato: process.env.EMPRESA_CONTATO || '' },
+      cliente: { nome: r.rows[0].cliente_nome }, itens, totalCentavos: total,
+      txid: 'LOTE' + hoje.slice(2) + 'C' + r.rows[0].cliente_id,
+    });
+    const nomeArq = 'conferencia-' + String(r.rows[0].cliente_nome).normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() + '-' + hoje + '.pdf';
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="' + nomeArq + '"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
+  } catch (e) { next(e); }
+});
+// Da baixa em todos os lancamentos em aberto selecionados (exige marcar que o cliente conferiu).
+router.post('/financeiro/baixa-massa', async (req, res, next) => {
+  const ids = idsLancamentos(req.body.ids);
+  if (ids.length === 0) return res.redirect(voltarFin(req, { erro: 'Selecione ao menos um pedido.' }));
+  if (req.body.confirmado !== '1') return res.redirect(voltarFin(req, { erro: 'Marque que o cliente conferiu o relatório antes de dar baixa.' }));
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(req.body.pago_em || '') ? req.body.pago_em : financeiro.hojeISO();
+  const forma = financeiro.FORMAS.includes(req.body.forma) ? req.body.forma : 'Outro';
+  const obs = (req.body.observacao || '').toString().trim().slice(0, 200) || null;
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+    const r = await client.query(
+      `UPDATE financeiro f SET status = 'pago', forma_pagamento = $2, observacao = $3,
+         pago_em = ($4::date + time '12:00') AT TIME ZONE 'America/Sao_Paulo'
+       FROM pedidos p
+       WHERE p.id = f.pedido_id AND f.id = ANY($1::int[]) AND f.status = 'aberto'
+       RETURNING f.id, f.pedido_id, f.valor_centavos, p.numero, p.cliente_id`, [ids, forma, obs, data]
+    );
+    for (const x of r.rows) {
+      await novidades.registrar(client, { tipo: 'financeiro', clienteId: x.cliente_id, pedidoId: x.pedido_id, titulo: 'Pagamento do pedido ' + x.numero + ' confirmado', detalhe: 'via ' + forma + ' · crédito liberado' });
+    }
+    await client.query('COMMIT');
+    const total = r.rows.reduce((s, x) => s + Number(x.valor_centavos), 0);
+    const pulados = ids.length - r.rowCount;
+    let msg = r.rowCount + ' pagamento(s) registrado(s), total ' + formatBRL(total) + '.';
+    if (pulados > 0) msg += ' ' + pulados + ' já estava(m) pago(s) ou cancelado(s) e ficou(aram) como estava(m).';
+    res.redirect(voltarFin(req, r.rowCount ? { ok: msg } : { erro: 'Nenhum dos pedidos selecionados estava em aberto.' }));
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(e);
+  } finally { client.release(); }
+});
+
 router.post('/financeiro/:id/pagar', async (req, res, next) => {
   try {
     const id = pInt(req.params.id);

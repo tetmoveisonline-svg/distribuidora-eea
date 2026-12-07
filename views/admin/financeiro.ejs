@@ -63,8 +63,136 @@
   </form>
 
   <%- include('../partials/financeiro-lista', { lancamentos: lancamentos, admin: true, formatBRL: formatBRL, formas: formas, hoje: hoje, filtro: filtro }) %>
+
+  <div class="fin-barra" id="finBarra" style="display:none">
+    <div class="q"><b id="finBarraQtd"></b> · <b id="finBarraTot"></b><div class="dim" id="finBarraCli" style="font-size:11.5px"></div></div>
+    <div style="flex:1"></div>
+    <button type="button" class="btn ghost sm" id="finLimpar">Limpar seleção</button>
+    <button type="button" class="btn ghost sm" id="finRel">📄 Relatório para o cliente</button>
+    <button type="button" class="btn sm" id="finBaixa">Dar baixa…</button>
+  </div>
 </div>
 
 <div class="hint-box">O prazo de vencimento de cada cliente é definido em Cadastros &rsaquo; Clientes. Pedidos antigos receberam lançamento em aberto com o mesmo cálculo.</div>
+
+<dialog class="fin-dlg" id="dlgRel">
+  <h3>Relatório para o cliente</h3>
+  <div id="dlgRelAviso" class="alert err" style="display:none">Você marcou pedidos de mais de um cliente. Filtre um cliente só (campo "Cliente" acima) para gerar o relatório dele.</div>
+  <div id="dlgRelOk">
+    <p class="dim" style="font-size:12.5px;margin:4px 0 12px">Abra o PDF, salve e envie para o cliente conferir. O PDF traz os pedidos, o total e o Pix para pagar tudo de uma vez.</p>
+    <div class="fin-dlg-res" id="dlgRelRes"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <a class="btn sm" id="dlgRelPdf" href="#" target="_blank" rel="noopener">📄 Abrir PDF</a>
+      <a class="btn sm whats" id="dlgRelWa" href="#" target="_blank" rel="noopener">💬 Abrir WhatsApp do cliente</a>
+      <span class="dim" id="dlgRelSemTel" style="font-size:12px;display:none;align-self:center">Cliente sem telefone no cadastro.</span>
+    </div>
+    <p class="dim" style="font-size:11.5px;margin:10px 0 0">O WhatsApp abre com a mensagem pronta; anexe o PDF na conversa.</p>
+  </div>
+  <div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" class="btn ghost sm" data-fechar>Fechar</button></div>
+</dialog>
+
+<dialog class="fin-dlg" id="dlgBaixa">
+  <form method="post" action="/admin/financeiro/baixa-massa" id="formBaixa">
+    <h3 id="dlgBaixaTit">Dar baixa</h3>
+    <div class="dim" style="font-size:12.5px">Todos ficam como <b style="color:var(--ok)">Pago</b> com a data e a forma abaixo.</div>
+    <div class="fin-dlg-lista" id="dlgBaixaLista"></div>
+    <div id="dlgBaixaIds"></div>
+    <input type="hidden" name="ret_cliente" value="<%= filtro.cliente || '' %>" /><input type="hidden" name="ret_situacao" value="<%= filtro.situacao %>" /><input type="hidden" name="ret_de" value="<%= filtro.de || '' %>" /><input type="hidden" name="ret_ate" value="<%= filtro.ate || '' %>" />
+    <div class="fin-dlg-campos">
+      <div class="field" style="margin:0"><label>Data do pagamento</label><input type="date" name="pago_em" value="<%= hoje %>" required /></div>
+      <div class="field" style="margin:0"><label>Forma</label><select name="forma"><% formas.forEach(function (f) { %><option><%= f %></option><% }); %></select></div>
+    </div>
+    <div class="field" style="margin:10px 0 0"><label>Observação (vai em todos)</label><input name="observacao" maxlength="200" placeholder="opcional — ex.: pagamento único conferido pelo cliente" /></div>
+    <label class="fin-dlg-chk"><input type="checkbox" name="confirmado" value="1" id="dlgBaixaConf" /> O cliente conferiu o relatório e o valor recebido bate com o total</label>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button type="button" class="btn ghost sm" data-fechar>Cancelar</button>
+      <button type="submit" class="btn sm" id="dlgBaixaOk" disabled>Confirmar baixa</button>
+    </div>
+    <p class="dim" style="font-size:11.5px;margin:10px 0 0">Dá para desfazer depois, pedido por pedido, em "Desfazer pagamento".</p>
+  </form>
+</dialog>
+
+<style>
+  .fin-ck { width:16px; height:16px; accent-color:var(--accent); cursor:pointer; vertical-align:middle; }
+  tr.fin-marcado td { background:var(--accent-soft); }
+  .fin-barra { position:sticky; bottom:12px; z-index:10; margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--card); border:1px solid var(--accent); border-radius:12px; padding:11px 16px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  .fin-barra .q { font-size:13px; } .fin-barra .q b { font-size:14.5px; }
+  .fin-dlg { width:min(540px, calc(100vw - 32px)); background:var(--card); color:var(--text); border:1px solid var(--border-strong); border-radius:14px; padding:18px 20px; }
+  .fin-dlg::backdrop { background:rgba(0,0,0,.55); }
+  .fin-dlg h3 { margin:0 0 4px; font-size:16px; }
+  .fin-dlg-lista, .fin-dlg-res { background:var(--panel); border:1px solid var(--border); border-radius:9px; padding:6px 12px; margin:12px 0; font-size:12.5px; max-height:260px; overflow:auto; }
+  .fin-dlg-lista div, .fin-dlg-res div { display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px dashed var(--border); }
+  .fin-dlg-lista div:last-child, .fin-dlg-res div:last-child { border-bottom:none; font-weight:700; }
+  .fin-dlg-campos { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .fin-dlg-chk { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; margin:14px 0; cursor:pointer; }
+  .fin-dlg-chk input { width:16px; height:16px; accent-color:var(--accent); margin-top:1px; flex-shrink:0; }
+  @media (max-width:640px) { .fin-dlg-campos { grid-template-columns:1fr; } .fin-barra { bottom:8px; } }
+</style>
+<script>
+(function () {
+  var barra = document.getElementById('finBarra'), todos = document.getElementById('finSelTodos');
+  if (!barra) return;
+  function sels() { return Array.prototype.slice.call(document.querySelectorAll('.fin-sel')); }
+  function marcados() { return sels().filter(function (x) { return x.checked; }); }
+  function brl(c) { return (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+  function soma(m) { return m.reduce(function (s, x) { return s + Number(x.getAttribute('data-valor')); }, 0); }
+  function clientes(m) { var o = {}; m.forEach(function (x) { o[x.getAttribute('data-cli')] = { nome: x.getAttribute('data-clinome'), tel: x.getAttribute('data-tel') }; }); return o; }
+  function linha(box, esq, dir) { var d = document.createElement('div'); var a = document.createElement('span'); a.textContent = esq; var b = document.createElement('span'); b.textContent = dir; d.appendChild(a); d.appendChild(b); box.appendChild(d); }
+  function preencherLista(box, m) {
+    box.textContent = '';
+    m.forEach(function (x) { linha(box, x.getAttribute('data-numero') + ' · venc. ' + x.getAttribute('data-venc'), brl(Number(x.getAttribute('data-valor')))); });
+    linha(box, 'Total', brl(soma(m)));
+  }
+  function atualizar() {
+    var m = marcados(), all = sels(), cl = clientes(m), ks = Object.keys(cl);
+    barra.style.display = m.length ? 'flex' : 'none';
+    document.getElementById('finBarraQtd').textContent = m.length + (m.length === 1 ? ' pedido selecionado' : ' pedidos selecionados');
+    document.getElementById('finBarraTot').textContent = brl(soma(m));
+    document.getElementById('finBarraCli').textContent = ks.length === 1 ? cl[ks[0]].nome : ks.length + ' clientes';
+    if (todos) { todos.checked = all.length > 0 && m.length === all.length; todos.indeterminate = m.length > 0 && m.length < all.length; todos.disabled = all.length === 0; }
+    all.forEach(function (x) { var tr = x.closest('tr'); if (tr) tr.classList.toggle('fin-marcado', x.checked); });
+  }
+  document.addEventListener('change', function (e) { if (e.target.classList && e.target.classList.contains('fin-sel')) atualizar(); });
+  if (todos) todos.addEventListener('change', function () { sels().forEach(function (x) { x.checked = todos.checked; }); atualizar(); });
+  document.getElementById('finLimpar').addEventListener('click', function () { sels().forEach(function (x) { x.checked = false; }); atualizar(); });
+  document.querySelectorAll('.fin-dlg [data-fechar]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+
+  function waNumero(t) { t = String(t || '').replace(/\D/g, ''); if (t.length < 10) return null; return t.length <= 11 ? '55' + t : t; }
+  function juntar(l) { return l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]; }
+
+  document.getElementById('finRel').addEventListener('click', function () {
+    var m = marcados(), cl = clientes(m), ks = Object.keys(cl), varios = ks.length > 1;
+    document.getElementById('dlgRelAviso').style.display = varios ? 'block' : 'none';
+    document.getElementById('dlgRelOk').style.display = varios ? 'none' : 'block';
+    if (!varios) {
+      preencherLista(document.getElementById('dlgRelRes'), m);
+      document.getElementById('dlgRelPdf').href = '/admin/financeiro/relatorio.pdf?ids=' + m.map(function (x) { return x.value; }).join(',');
+      var c = cl[ks[0]], num = waNumero(c.tel), wa = document.getElementById('dlgRelWa');
+      var nome = String(c.nome || '').trim().split(/\s+/)[0];
+      var peds = m.map(function (x) { return x.getAttribute('data-numero'); });
+      var msg = 'Olá, ' + nome + '! Tudo bem? Segue o relatório para conferência ' + (peds.length > 1 ? 'dos pedidos ' : 'do pedido ') + juntar(peds)
+        + ', no total de ' + brl(soma(m)) + '. Se estiver tudo certo, o Pix para pagar tudo de uma vez está no PDF. Qualquer divergência, é só avisar antes de pagar. Obrigado!';
+      wa.style.display = num ? '' : 'none';
+      document.getElementById('dlgRelSemTel').style.display = num ? 'none' : '';
+      if (num) wa.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg);
+    }
+    document.getElementById('dlgRel').showModal();
+  });
+
+  var conf = document.getElementById('dlgBaixaConf'), ok = document.getElementById('dlgBaixaOk');
+  conf.addEventListener('change', function () { ok.disabled = !conf.checked; });
+  document.getElementById('finBaixa').addEventListener('click', function () {
+    var m = marcados(), box = document.getElementById('dlgBaixaIds');
+    document.getElementById('dlgBaixaTit').textContent = 'Dar baixa em ' + m.length + (m.length === 1 ? ' pedido' : ' pedidos');
+    preencherLista(document.getElementById('dlgBaixaLista'), m);
+    box.textContent = '';
+    m.forEach(function (x) { var i = document.createElement('input'); i.type = 'hidden'; i.name = 'ids'; i.value = x.value; box.appendChild(i); });
+    conf.checked = false; ok.disabled = true; ok.textContent = 'Confirmar baixa · ' + brl(soma(m));
+    document.getElementById('dlgBaixa').showModal();
+  });
+  document.getElementById('formBaixa').addEventListener('submit', function (e) { if (!conf.checked) { e.preventDefault(); return; } ok.disabled = true; ok.textContent = 'Registrando…'; });
+  atualizar();
+})();
+</script>
 
 <%- include('../partials/app-close') %>
