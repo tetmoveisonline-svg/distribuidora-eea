@@ -17,6 +17,7 @@ const financeiro = require('../financeiro');
 const estoque = require('../estoque');
 const repasses = require('../repasses');
 const novidades = require('../novidades');
+const { cancelarEtiqueta, deltaCancelamento } = require('../cancelar-etiqueta');
 
 // Tela de repasses (Representantes / Funcionarios): seletor, cards, abas e tabela por pedido.
 async function telaRepasses(tipo, req, res, next) {
@@ -81,7 +82,7 @@ const router = express.Router();
 router.use(exigeAdmin);
 // Areas com valores de custo/lucro/comissao e acoes sensiveis: so o admin completo.
 router.use(['/representantes', '/funcionarios', '/repasses', '/administradores'], exigeAdminFull);
-router.post(['/produtos/:id/custos', '/pedido/:id/comissao', '/pedido/:id/funcionario', '/pedido/:id/excluir', '/clientes/:id/excluir'], exigeAdminFull);
+router.post(['/produtos/:id/custos', '/pedido/:id/comissao', '/pedido/:id/funcionario', '/pedido/:id/excluir', '/pedido/:id/etiqueta/cancelar', '/clientes/:id/excluir'], exigeAdminFull);
 
 // ===================== ONLINE AGORA =====================
 // Online = visto nos ultimos 5 minutos. "Hoje" = visto hoje (Sao Paulo).
@@ -249,11 +250,18 @@ router.get('/pedido/:id', async (req, res, next) => {
     const funcs = await db.query("SELECT id, nome, taxa_etiqueta_centavos FROM usuarios WHERE papel = 'funcionario' AND ativo = TRUE ORDER BY nome");
     const fr = await funcRef();
     const etqs = await db.query(
-      `SELECT e.indice, e.codigo, e.codigo_externo, e.status, e.despachado_em, l.item_nome
+      `SELECT e.id, e.indice, e.codigo, e.codigo_externo, e.status, e.despachado_em, l.item_nome, l.preco_centavos,
+              e.cancel_motivo, to_char(e.cancelada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS cancelada_br
        FROM etiquetas e LEFT JOIN linhas l ON l.id = e.linha_id
        WHERE e.pedido_id = $1 ORDER BY e.indice`, [pedido.id]
     );
     const etqDespachadas = etqs.rows.filter((e) => e.status === 'despachado').length;
+    // Cancelar etiqueta: quanto o pedido cai em cada uma (preco + parte do imposto da NF) e se o lancamento ja foi pago.
+    etqs.rows.forEach((e) => { e.delta = deltaCancelamento(pedido, e.preco_centavos).delta; });
+    const finSt = await db.query('SELECT status FROM financeiro WHERE pedido_id = $1 ORDER BY id LIMIT 1', [pedido.id]);
+    const finPago = finSt.rowCount > 0 && finSt.rows[0].status === 'pago';
+    const etqAtivas = etqs.rows.filter((e) => e.status !== 'cancelada').length;
+    const podeCancelarEtq = pedido.tipo !== 'retirada' && pedido.status !== 'despachado' && !pedido.encerrado_em && etqAtivas > 1;
     // Metadados da NF anexada (sem carregar o PDF).
     const nfRow = await db.query("SELECT nome, to_char(criado_em, 'DD/MM/YYYY HH24:MI') AS em FROM notas_fiscais WHERE pedido_id = $1", [pedido.id]);
     const nf = nfRow.rowCount ? nfRow.rows[0] : null;
@@ -267,7 +275,7 @@ router.get('/pedido/:id', async (req, res, next) => {
       pedido, linhas: linhas.rows, reps: reps.rows, funcs: funcs.rows, funcRef: fr, nf, parcelas,
       taxaFuncCentavos: fr ? fr.taxa_etiqueta_centavos * pedido.total_etiquetas : null,
       passos: andamentoDisplay(pedido),
-      etiquetas: etqs.rows, etqDespachadas, etqTotal: etqs.rowCount,
+      etiquetas: etqs.rows, etqDespachadas, etqTotal: etqs.rowCount, finPago, podeCancelarEtq,
       expirado: etiquetasExpiradas(pedido.etiquetas_expira_em), horas: horasRestantes(pedido.etiquetas_expira_em),
       erro: req.query.erro || null, ok: req.query.ok || null,
       formatBRL, formatDateTime, formatPercent,
@@ -314,6 +322,24 @@ router.post('/pedido/:id/excluir', async (req, res, next) => {
     await client.query('COMMIT');
     res.redirect('/admin/pedidos?ok=' + encodeURIComponent('Pedido ' + numero + ' excluído; estoque e crédito estornados.'));
   } catch (e) { await client.query('ROLLBACK'); next(e); } finally { client.release(); }
+});
+// Cancelar UMA etiqueta (venda cancelada no marketplace). Ver src/cancelar-etiqueta.js.
+router.post('/pedido/:id/etiqueta/cancelar', async (req, res) => {
+  const pid = pInt(req.params.id);
+  const volta = (k, m) => res.redirect('/admin/pedido/' + pid + '?' + k + '=' + encodeURIComponent(m));
+  if (req.body.confirmado !== '1') return volta('erro', 'Marque a confirmação para cancelar a etiqueta.');
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+    const r = await cancelarEtiqueta(client, { pedidoId: pid, etiquetaId: pInt(req.body.etiqueta_id), motivo: req.body.motivo, usuarioId: req.session.user.id });
+    await client.query('COMMIT');
+    let msg = 'Etiqueta #' + r.indice + ' cancelada · ' + formatBRL(r.delta) + (r.creditoConta > 0 ? ' viraram crédito em conta do cliente.' : ' saíram da cobrança.');
+    if (r.fechou) msg += ' As demais já tinham sido despachadas, então o pedido foi concluído.';
+    volta('ok', msg);
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    volta('erro', e.message || 'Falha ao cancelar a etiqueta.');
+  } finally { client.release(); }
 });
 // Funcionario do pedido (taxa por etiqueta gravada na atribuicao).
 router.post('/pedido/:id/funcionario', async (req, res, next) => {
@@ -907,7 +933,7 @@ router.get('/financeiro/relatorio.pdf', async (req, res, next) => {
     if (r.rowCount === 0) return erro('Nenhum dos pedidos selecionados está em aberto.');
     if (new Set(r.rows.map((x) => x.cliente_id)).size > 1) return erro('Selecione pedidos de um cliente só para gerar o relatório (use o filtro de cliente).');
     // Resumo dos itens de cada pedido: total de pecas + os 3 itens com mais pecas.
-    const lr = await db.query('SELECT pedido_id, item_nome, quantidade FROM linhas WHERE pedido_id = ANY($1::int[]) ORDER BY quantidade DESC, id', [r.rows.map((x) => x.pedido_id)]);
+    const lr = await db.query('SELECT pedido_id, item_nome, quantidade FROM linhas WHERE pedido_id = ANY($1::int[]) AND quantidade > 0 ORDER BY quantidade DESC, id', [r.rows.map((x) => x.pedido_id)]);
     const linhasPorPedido = new Map();
     lr.rows.forEach((l) => { if (!linhasPorPedido.has(l.pedido_id)) linhasPorPedido.set(l.pedido_id, []); linhasPorPedido.get(l.pedido_id).push(l); });
     const itens = r.rows.map((x) => {

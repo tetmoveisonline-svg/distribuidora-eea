@@ -69,13 +69,13 @@ async function encerrarPedido(client, pedidoId) {
   // valor das despachadas = soma do preco da linha de cada etiqueta despachada
   const r = await client.query(
     `SELECT count(*) FILTER (WHERE e.status = 'despachado')::int AS despachadas,
-            count(*) FILTER (WHERE e.status <> 'despachado')::int AS sobras,
+            count(*) FILTER (WHERE e.status NOT IN ('despachado','cancelada'))::int AS sobras,
             COALESCE(sum(l.preco_centavos) FILTER (WHERE e.status = 'despachado'), 0)::int AS valor_despachadas
      FROM etiquetas e LEFT JOIN linhas l ON l.id = e.linha_id WHERE e.pedido_id = $1`, [pedidoId]
   );
   const { despachadas, sobras, valor_despachadas } = r.rows[0];
 
-  await client.query("UPDATE etiquetas SET status = 'nao_enviada' WHERE pedido_id = $1 AND status <> 'despachado'", [pedidoId]);
+  await client.query("UPDATE etiquetas SET status = 'nao_enviada' WHERE pedido_id = $1 AND status NOT IN ('despachado','cancelada')", [pedidoId]);
   // libera a reserva de estoque das nao enviadas
   await require('./estoque').liberarReservaPedido(client, pedidoId, null);
   await client.query(
@@ -141,7 +141,7 @@ async function listar(f) {
   const r = await db.query(
     `SELECT f.id, f.pedido_id, f.cliente_id, f.valor_centavos, f.status, f.pago_em, f.forma_pagamento, f.observacao,
             f.valor_original_centavos, f.etiquetas_total, f.etiquetas_cobradas, f.credito_gerado_centavos, f.credito_usado_centavos,
-            f.parcela_num, f.parcela_total,
+            f.parcela_num, f.parcela_total, f.etiquetas_canceladas, f.cancelado_centavos, f.cancel_credito_centavos,
             to_char(f.encerrado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS encerrado_em_br,
             to_char(f.vencimento, 'YYYY-MM-DD') AS vencimento_iso,
             to_char(f.vencimento, 'DD/MM/YYYY') AS vencimento_br,
@@ -162,7 +162,7 @@ async function listar(f) {
   const linhasMap = new Map();
   if (ids.length > 0) {
     const lr = await db.query(
-      'SELECT pedido_id, item_nome, quantidade, preco_centavos, total_centavos FROM linhas WHERE pedido_id = ANY($1::int[]) ORDER BY id', [ids]
+      'SELECT pedido_id, item_nome, quantidade, preco_centavos, total_centavos FROM linhas WHERE pedido_id = ANY($1::int[]) AND quantidade > 0 ORDER BY id', [ids]
     );
     for (const row of lr.rows) {
       if (!linhasMap.has(row.pedido_id)) linhasMap.set(row.pedido_id, []);
@@ -178,7 +178,10 @@ async function listar(f) {
     l.credito_usado = Number(l.credito_usado_centavos || 0);
     l.valor_cobrado = l.valor_original - l.credito_gerado;       // valor do pedido apos encerramento
     l.nao_enviadas = (l.etiquetas_total && l.etiquetas_cobradas !== null && l.etiquetas_cobradas !== undefined) ? l.etiquetas_total - l.etiquetas_cobradas : 0;
-    l.ajustado = l.credito_gerado > 0 || l.credito_usado > 0;
+    l.cancelado = Number(l.cancelado_centavos || 0);           // etiquetas canceladas (venda cancelada no marketplace)
+    l.cancel_credito = Number(l.cancel_credito_centavos || 0);  // parte do cancelado que virou credito em conta (ja estava pago)
+    l.etq_canceladas = Number(l.etiquetas_canceladas || 0);
+    l.ajustado = l.credito_gerado > 0 || l.credito_usado > 0 || l.cancelado > 0;
   });
   return lancs;
 }

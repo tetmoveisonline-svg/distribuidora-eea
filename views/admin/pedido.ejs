@@ -54,12 +54,12 @@
   <table>
     <thead><tr><% if (!ehRetirada) { %><th>Arquivo</th><% } %><th>Produto</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead>
     <tbody>
-      <% linhas.forEach(function (l) { %>
+      <% linhas.filter(function (l) { return l.quantidade > 0; }).forEach(function (l) { %>
         <tr><% if (!ehRetirada) { %><td><%= l.arquivo_nome %></td><% } %><td><%= l.item_nome %></td><td class="num"><%= l.quantidade %></td><td class="num"><%= formatBRL(l.preco_centavos) %></td><td class="num"><%= formatBRL(l.total_centavos) %></td></tr>
       <% }); %>
     </tbody>
   </table>
-  <div class="totalbar"><div class="muted"><b style="color:var(--text)"><%= pedido.total_etiquetas %> <%= ehRetirada ? 'itens' : 'etiquetas' %></b></div><div class="big"><%= formatBRL(pedido.total_centavos) %></div></div>
+  <div class="totalbar"><div class="muted"><b style="color:var(--text)"><%= pedido.total_etiquetas %> <%= ehRetirada ? 'itens' : 'etiquetas' %></b><% var _nCanc = ehRetirada ? 0 : etiquetas.filter(function (e) { return e.status === 'cancelada'; }).length; if (_nCanc > 0) { %> <span style="color:var(--danger)">+ <%= _nCanc %> cancelada(s)</span><% } %></div><div class="big"><%= formatBRL(pedido.total_centavos) %></div></div>
   <div class="actions-inline" style="margin-top:14px">
     <% if (ehRetirada) { %>
       <a class="doc-link" href="/admin/pedido/<%= pedido.id %>/retirada.pdf">⬇ Comprovante de retirada (PDF)</a>
@@ -105,7 +105,62 @@
   <% } %>
 
   <% if (!ehRetirada) { %>
-  <%- include('../partials/etiquetas-detalhe', { pid: pedido.id, etqs: etiquetas, desp: etqDespachadas, tot: etqTotal, admin: true, formatDateTime: formatDateTime }) %>
+  <%- include('../partials/etiquetas-detalhe', { pid: pedido.id, etqs: etiquetas, desp: etqDespachadas, tot: etqTotal, admin: true, formatDateTime: formatDateTime, cancelar: isFull && podeCancelarEtq }) %>
+  <% if (isFull && podeCancelarEtq) { %>
+  <dialog class="etq-dlg" id="dlgCancEtq">
+    <form method="post" action="/admin/pedido/<%= pedido.id %>/etiqueta/cancelar" id="formCancEtq">
+      <input type="hidden" name="etiqueta_id" id="ceId" />
+      <h3 id="ceTit">Cancelar etiqueta</h3>
+      <div class="dim" style="font-size:12.5px">Use quando a venda foi cancelada no marketplace.</div>
+      <div class="etq-dlg-box">
+        <div><span>Código</span><b class="mono" id="ceCod">—</b></div>
+        <div><span>Produto</span><b id="ceProd">—</b></div>
+        <div><span>Valor</span><b id="ceVal">—</b></div>
+      </div>
+      <div style="font-size:12.5px;font-weight:600">O que acontece:</div>
+      <ul class="etq-dlg-ef">
+        <li>Sai da cobrança: o pedido vai de <b><%= formatBRL(pedido.total_centavos) %></b> para <b id="ceNovo">—</b> (<%= pedido.total_etiquetas %> → <%= pedido.total_etiquetas - 1 %> etiquetas)</li>
+        <li>A peça volta pro estoque disponível: <b id="ceEst">+1</b></li>
+        <li>Se alguém bipar esse código, a bipagem <b>recusa</b> e avisa "cancelada"</li>
+        <li>A etiqueta <b>continua na lista</b>, riscada, com o motivo e o horário</li>
+        <% if (finPago) { %><li>Este pedido <b>já está pago</b>: o valor vira <b>crédito em conta</b> do cliente (abate o próximo pedido)</li><% } %>
+      </ul>
+      <div class="field" style="margin:12px 0 0"><label>Motivo (opcional)</label><input name="motivo" maxlength="200" value="Venda cancelada no marketplace" /></div>
+      <label class="etq-dlg-chk"><input type="checkbox" name="confirmado" value="1" id="ceConf" /> Confirmo que essa venda foi cancelada e a etiqueta não deve ser enviada.</label>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn ghost sm" id="ceVoltar">Voltar</button>
+        <button type="submit" class="btn danger sm" id="ceOk" disabled>Cancelar etiqueta</button>
+      </div>
+      <p class="dim" style="font-size:11.5px;margin:10px 0 0">A página continua no PDF de etiquetas; ela só fica bloqueada na bipagem.</p>
+    </form>
+  </dialog>
+  <script>
+  (function () {
+    var dlg = document.getElementById('dlgCancEtq'); if (!dlg) return;
+    var total = <%= Number(pedido.total_centavos) || 0 %>;
+    var conf = document.getElementById('ceConf'), ok = document.getElementById('ceOk');
+    function brl(c) { return (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+    document.addEventListener('click', function (ev) {
+      var b = ev.target.closest ? ev.target.closest('.etq-canc-btn') : null;
+      if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      var d = Number(b.getAttribute('data-delta')) || 0, prod = b.getAttribute('data-prod') || '—';
+      document.getElementById('ceId').value = b.getAttribute('data-eid');
+      document.getElementById('ceTit').textContent = 'Cancelar a etiqueta #' + b.getAttribute('data-idx') + ' do pedido <%= pedido.numero %>?';
+      document.getElementById('ceCod').textContent = b.getAttribute('data-cod') || 'sem código lido';
+      document.getElementById('ceProd').textContent = prod;
+      document.getElementById('ceVal').textContent = brl(d);
+      document.getElementById('ceNovo').textContent = brl(Math.max(0, total - d));
+      document.getElementById('ceEst').textContent = '+1 ' + prod;
+      conf.checked = false; ok.disabled = true; ok.textContent = 'Cancelar etiqueta';
+      dlg.showModal();
+    });
+    conf.addEventListener('change', function () { ok.disabled = !conf.checked; });
+    document.getElementById('ceVoltar').addEventListener('click', function () { dlg.close(); });
+    document.getElementById('formCancEtq').addEventListener('submit', function (e) { if (!conf.checked) { e.preventDefault(); return; } ok.disabled = true; ok.textContent = 'Cancelando…'; });
+  })();
+  </script>
+  <% } %>
   <% } %>
 
   <% if (isFull) { %>

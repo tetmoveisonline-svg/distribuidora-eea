@@ -409,7 +409,7 @@ router.get('/inicio', exigeCliente, async (req, res, next) => {
       `SELECT p.id, p.numero, p.status, p.total_etiquetas, p.total_centavos, p.aceite_em, p.etiquetas_expira_em,
               (SELECT count(*) FROM etiquetas e WHERE e.pedido_id = p.id AND e.status = 'despachado')::int AS despachadas,
               (SELECT count(*) FROM etiquetas e WHERE e.pedido_id = p.id AND e.status = 'conferido')::int AS separadas,
-              (SELECT string_agg(l.item_nome || ' · ' || l.quantidade, ', ' ORDER BY l.id) FROM linhas l WHERE l.pedido_id = p.id) AS itens
+              (SELECT string_agg(l.item_nome || ' · ' || l.quantidade, ', ' ORDER BY l.id) FROM linhas l WHERE l.pedido_id = p.id AND l.quantidade > 0) AS itens
        FROM pedidos p WHERE p.cliente_id = $1 AND p.status <> 'despachado' ORDER BY p.id DESC`, [clienteId]
     );
     const andamento = ped.rows.map((p) => ({ ...p, pct: p.total_etiquetas ? Math.round(p.despachadas / p.total_etiquetas * 100) : 0, horas: horasRestantes(p.etiquetas_expira_em), expirado: etiquetasExpiradas(p.etiquetas_expira_em) }));

@@ -36,7 +36,7 @@ async function estadoCliente(clienteId) {
      FROM pedidos p
      JOIN etiquetas e ON e.pedido_id = p.id
      LEFT JOIN linhas l ON l.id = e.linha_id
-     WHERE p.cliente_id = $1 AND p.status <> 'despachado'
+     WHERE p.cliente_id = $1 AND p.status <> 'despachado' AND e.status <> 'cancelada'
      ORDER BY p.id, e.indice`, [clienteId]
   );
   const pedidosMap = new Map();
@@ -79,7 +79,7 @@ router.get('/', async (req, res, next) => {
        FROM clientes c
        JOIN pedidos p ON p.cliente_id = c.id
        JOIN etiquetas e ON e.pedido_id = p.id
-       WHERE e.status <> 'despachado' AND p.status <> 'despachado'
+       WHERE e.status NOT IN ('despachado','cancelada') AND p.status <> 'despachado'
        GROUP BY c.id, c.nome
        HAVING count(*) > 0
        ORDER BY c.nome`
@@ -108,7 +108,7 @@ async function aposMarcar(client, pedidoId, modo) {
       [pedidoId]
     );
   } else {
-    const rest = await client.query("SELECT count(*)::int AS r FROM etiquetas WHERE pedido_id = $1 AND status <> 'despachado'", [pedidoId]);
+    const rest = await client.query("SELECT count(*)::int AS r FROM etiquetas WHERE pedido_id = $1 AND status NOT IN ('despachado','cancelada')", [pedidoId]);
     if (rest.rows[0].r === 0) {
       await client.query(
         "UPDATE pedidos SET status = 'despachado', despachado_em = now(), separacao_em = COALESCE(separacao_em, now()) WHERE id = $1",
@@ -154,12 +154,14 @@ router.post('/scan', async (req, res) => {
       await client.query('ROLLBACK');
       // diagnostico: o codigo existe para este cliente?
       const any = await db.query(
-        `SELECT e.status FROM etiquetas e JOIN pedidos p ON p.id = e.pedido_id
+        `SELECT e.status, e.indice, p.numero, l.item_nome FROM etiquetas e JOIN pedidos p ON p.id = e.pedido_id
+         LEFT JOIN linhas l ON l.id = e.linha_id
          WHERE p.cliente_id = $1 AND (e.codigo_externo = $2 OR e.codigo_nfe = $2)
-         ORDER BY (e.status='despachado') DESC LIMIT 1`, [clienteId, codigo]
+         ORDER BY (e.status='despachado') DESC, (e.status='cancelada') DESC LIMIT 1`, [clienteId, codigo]
       );
       let erro;
       if (any.rowCount === 0) erro = 'Etiqueta não encontrada neste cliente. Confira se é o cliente certo.';
+      else if (any.rows[0].status === 'cancelada') erro = '✕ Etiqueta cancelada: NÃO ENVIAR · ' + any.rows[0].numero + ' #' + any.rows[0].indice + ' · ' + (any.rows[0].item_nome || '-');
       else if (modo === 'separacao') erro = 'Esta etiqueta já foi separada.';
       else if (any.rows[0].status === 'pendente') erro = 'Esta etiqueta ainda não passou pela separação.';
       else erro = 'Esta etiqueta já foi despachada.';
@@ -203,6 +205,7 @@ router.post('/marcar', async (req, res) => {
     );
     if (e.rowCount === 0) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Etiqueta não encontrada.' }); }
     const st = e.rows[0].status, pedidoId = e.rows[0].pedido_id;
+    if (st === 'cancelada' || st === 'nao_enviada') { await client.query('ROLLBACK'); return res.status(409).json({ erro: st === 'cancelada' ? 'Etiqueta cancelada: não enviar.' : 'Esta etiqueta ficou de fora no encerramento.' }); }
     if (modo === 'separacao') {
       if (st !== 'pendente') { await client.query('ROLLBACK'); return res.status(409).json({ erro: 'Esta etiqueta já foi separada.' }); }
       await client.query("UPDATE etiquetas SET status = 'conferido', conferido_em = now() WHERE id = $1", [etqId]);

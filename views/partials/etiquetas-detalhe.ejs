@@ -6,6 +6,11 @@
   //   tot   -> total de etiquetas
   //   admin -> true mostra a coluna "Código lido"
   //   formatDateTime -> helper de data/hora
+  //   cancelar -> (opcional) true mostra o botao "Cancelar" nas etiquetas que ainda nao sairam (admin completo)
+  // Etiquetas canceladas (venda cancelada no marketplace) aparecem riscadas e nao contam no total.
+  var _cancN = etqs.filter(function (e) { return e.status === 'cancelada'; }).length;
+  var _podeCanc = !!locals.cancelar;
+  tot = Math.max(0, tot - _cancN);
   var _pct = (tot > 0) ? Math.round((desp / tot) * 100) : 0;
   var _pend = Math.max(0, tot - desp);
   // Vocabulario: o admin fala em "despacho"; o cliente ve "coleta".
@@ -33,7 +38,7 @@
   <div class="disc-body">
     <div class="partial">
       <div class="pbar"><div class="pfill" style="width:<%= _pct %>%"></div></div>
-      <span class="pcount"><b style="color:var(--text)"><%= desp %></b> <%= _fimPl %> · <%= _sepN %> separando · <%= Math.max(0, _pend - _sepN) %> aguardando<% if (_neN > 0) { %> · <%= _neN %> não enviada(s)<% } %></span>
+      <span class="pcount"><b style="color:var(--text)"><%= desp %></b> <%= _fimPl %> · <%= _sepN %> separando · <%= Math.max(0, _pend - _sepN) %> aguardando<% if (_neN > 0) { %> · <%= _neN %> não enviada(s)<% } %><% if (_cancN > 0) { %> · <span style="color:var(--danger)"><%= _cancN %> cancelada(s)</span><% } %></span>
     </div>
     <% if (tot === 0) { %>
       <div class="empty">Este pedido ainda não tem etiquetas geradas.</div>
@@ -47,16 +52,19 @@
               <th>Produto</th>
               <th>Situação</th>
               <th><%= _bipe %></th>
+              <% if (_podeCanc) { %><th></th><% } %>
             </tr>
           </thead>
           <tbody>
-            <% etqs.forEach(function (e) { %>
-              <tr>
+            <% etqs.forEach(function (e) { var _canc = e.status === 'cancelada'; %>
+              <tr<%- _canc ? ' class="etq-cancelada"' : '' %>>
                 <td class="num"><%= e.indice %></td>
                 <% if (admin) { %><td class="mono"><%= e.codigo_externo ? e.codigo_externo : '—' %></td><% } %>
-                <td><%= e.item_nome ? e.item_nome : '—' %></td>
+                <td class="etq-prod"><%= e.item_nome ? e.item_nome : '—' %></td>
                 <td>
-                  <% if (e.status === 'despachado') { %>
+                  <% if (_canc) { %>
+                    <span class="etq-canc-st">&#10005; Cancelada</span><span class="dim"><% if (admin) { %><%= e.cancel_motivo ? ' · ' + e.cancel_motivo : '' %><%= e.cancelada_br ? ' · ' + e.cancelada_br : '' %><% } else { %> · não cobrada<% } %></span>
+                  <% } else if (e.status === 'despachado') { %>
                     <span class="dot-ok">&#10003; <%= _fim %></span>
                   <% } else if (e.status === 'conferido') { %>
                     <span class="dot-sep">&#9679; <%= _sep %></span>
@@ -67,6 +75,7 @@
                   <% } %>
                 </td>
                 <td class="hora"><%= (e.status === 'despachado' && e.despachado_em) ? formatDateTime(e.despachado_em) : '—' %></td>
+                <% if (_podeCanc) { %><td style="text-align:right"><% if (e.status === 'pendente' || e.status === 'conferido') { %><button type="button" class="etq-canc-btn" data-eid="<%= e.id %>" data-idx="<%= e.indice %>" data-cod="<%= e.codigo_externo || '' %>" data-prod="<%= e.item_nome || '' %>" data-delta="<%= e.delta || 0 %>">&#10005; Cancelar</button><% } %></td><% } %>
               </tr>
             <% }); %>
           </tbody>

@@ -18,7 +18,7 @@ router.get('/pedidos', async (req, res, next) => {
     const r = await db.query(
       `SELECT p.id, p.numero, p.status, p.total_etiquetas, p.aceite_em,
               c.nome AS cliente_nome,
-              (SELECT string_agg(DISTINCT l.item_nome, ', ') FROM linhas l WHERE l.pedido_id = p.id) AS produtos
+              (SELECT string_agg(DISTINCT l.item_nome, ', ') FROM linhas l WHERE l.pedido_id = p.id AND l.quantidade > 0) AS produtos
        FROM pedidos p JOIN clientes c ON c.id = p.cliente_id
        ORDER BY p.id DESC`
     );

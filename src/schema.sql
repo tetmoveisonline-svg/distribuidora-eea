@@ -200,7 +200,7 @@ ALTER TABLE itens ADD COLUMN IF NOT EXISTS promo_rep_bps INTEGER;
 -- Etiqueta que ficou para tras quando o admin encerrou o pedido: nao e cobrada.
 ALTER TABLE etiquetas DROP CONSTRAINT IF EXISTS etiquetas_status_check;
 ALTER TABLE etiquetas ADD CONSTRAINT etiquetas_status_check
-  CHECK (status IN ('pendente','conferido','despachado','nao_enviada'));
+  CHECK (status IN ('pendente','conferido','despachado','nao_enviada','cancelada'));
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS encerrado_em TIMESTAMPTZ;
 
 -- Credito em conta do cliente (sobra de pedido ja pago, abate o proximo aceite).
@@ -456,3 +456,17 @@ END $$;
 -- (com botao de copiar) e na lista de precos em PDF. A "descricao" curta continua sendo a linha
 -- que aparece embaixo do nome.
 ALTER TABLE produtos ADD COLUMN IF NOT EXISTS descricao_completa TEXT;
+
+-- ===================== CANCELAR UMA ETIQUETA =====================
+-- Venda cancelada no marketplace: o admin cancela so aquela etiqueta. Ela fica no historico
+-- (status 'cancelada'), sai da cobranca e da quantidade da linha, e a reserva de estoque volta.
+ALTER TABLE etiquetas ADD COLUMN IF NOT EXISTS cancelada_em TIMESTAMPTZ;
+ALTER TABLE etiquetas ADD COLUMN IF NOT EXISTS cancel_motivo TEXT;
+ALTER TABLE etiquetas ADD COLUMN IF NOT EXISTS cancelada_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
+-- A linha pode chegar a 0 quando todas as etiquetas daquele produto forem canceladas.
+ALTER TABLE linhas DROP CONSTRAINT IF EXISTS linhas_quantidade_check;
+ALTER TABLE linhas ADD CONSTRAINT linhas_quantidade_check CHECK (quantidade >= 0);
+-- Historico no lancamento: quantas etiquetas e quanto foi cancelado (e quanto virou credito em conta, se ja estava pago).
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS etiquetas_canceladas INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS cancelado_centavos INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS cancel_credito_centavos INTEGER NOT NULL DEFAULT 0;

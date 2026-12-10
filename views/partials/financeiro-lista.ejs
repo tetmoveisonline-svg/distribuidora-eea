@@ -76,7 +76,13 @@
             <% if (l.ajustado) { %>
               <table class="fin-itens fin-comp">
                 <tbody>
+                  <% if (l.cancelado > 0) { %>
+                    <tr><td>Reservado no aceite · <%= (Number(l.etiquetas_total) || 0) + l.etq_canceladas %> etiqueta(s)</td><td class="num dim"><%= formatBRL(l.valor_original + l.cancelado) %></td></tr>
+                    <% if (l.cancelado - l.cancel_credito > 0) { %><tr class="fin-canc"><td>Canceladas (venda cancelada) · <%= l.etq_canceladas %> etiqueta(s) · saíram da cobrança</td><td class="num">− <%= formatBRL(l.cancelado - l.cancel_credito) %></td></tr><% } %>
+                    <% if (l.cancel_credito > 0) { %><tr class="fin-canc"><td>Canceladas depois do pagamento → crédito em conta do cliente</td><td class="num">(<%= formatBRL(l.cancel_credito) %>)</td></tr><% } %>
+                  <% } else { %>
                   <tr><td>Reservado no aceite · <%= l.etiquetas_total || '—' %> etiqueta(s)</td><td class="num dim"><%= formatBRL(l.valor_original) %></td></tr>
+                  <% } %>
                   <% if (l.credito_gerado > 0) { %>
                     <tr><td>Despachadas · <%= l.etiquetas_cobradas %> etiqueta(s)</td><td class="num"><%= formatBRL(l.valor_cobrado) %></td></tr>
                     <tr class="fin-cred"><td>Não enviadas · <%= l.nao_enviadas %> etiqueta(s) → crédito<%= l.status === 'pago' && l.encerrado_em_br ? ' em conta' : ' (limite liberado)' %><%= l.encerrado_em_br ? ' · encerrado em ' + l.encerrado_em_br : '' %></td><td class="num">− <%= formatBRL(l.credito_gerado) %></td></tr>
